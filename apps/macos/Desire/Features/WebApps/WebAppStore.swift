@@ -21,14 +21,20 @@ final class WebAppStore: ObservableObject {
         apps = DiskStore.load([WebApp].self, key: storageKey) ?? []
     }
 
+    private func assignNextManualOrderIfNeeded(to app: inout WebApp) {
+        guard apps.contains(where: { $0.manualOrder != nil }) else { return }
+        app.manualOrder = (apps.compactMap(\.manualOrder).max() ?? -1) + 1
+    }
+
     @discardableResult
     func add(url: URL, name: String?, shareSession: Bool) -> WebApp? {
-        guard let app = WebApp.make(url: url, name: name, shareSession: shareSession) else {
+        guard var app = WebApp.make(url: url, name: name, shareSession: shareSession) else {
             return nil
         }
         if let existing = apps.first(where: { $0.startURL == app.startURL }) {
             return existing
         }
+        assignNextManualOrderIfNeeded(to: &app)
         apps.append(app)
         save()
         return app
@@ -39,7 +45,7 @@ final class WebAppStore: ObservableObject {
     @discardableResult
     func add(manifest: WebAppManifestCore.Manifest, pageURL: URL,
              name: String?, shareSession: Bool) -> WebApp? {
-        guard let app = WebApp.make(manifest: manifest, pageURL: pageURL,
+        guard var app = WebApp.make(manifest: manifest, pageURL: pageURL,
                                     name: name, shareSession: shareSession) else {
             return nil
         }
@@ -63,6 +69,7 @@ final class WebAppStore: ObservableObject {
                                                   manifest: manifest) }
             return apps[index]
         }
+        assignNextManualOrderIfNeeded(to: &app)
         apps.append(app)
         save()
         Task { await self.installManifestIcon(for: app.id, manifest: manifest) }
@@ -131,6 +138,9 @@ final class WebAppStore: ObservableObject {
             try? FileManager.default.removeItem(atPath: iconPath)
         }
         apps.removeAll { $0.id == app.id }
+        if apps.contains(where: { $0.manualOrder != nil }) {
+            for index in apps.indices { apps[index].manualOrder = index }
+        }
         save()
         guard !app.shareSession else { return }
         let store = dataStore(for: app)
@@ -151,6 +161,98 @@ final class WebAppStore: ObservableObject {
 
     func app(id: UUID) -> WebApp? {
         apps.first { $0.id == id }
+    }
+
+    /// Display order: manual drag order once any Web App has been reordered,
+    /// otherwise the previous recent-visit ordering.
+    func orderedApps() -> [WebApp] {
+        let items = apps.map { app in
+            BallOpenModeCore.WebAppItem(
+                id: app.id, name: app.name, host: app.host,
+                isSharedSession: app.shareSession, createdAt: app.createdAt,
+                lastVisitedAt: app.lastVisitedAt, manualOrder: app.manualOrder)
+        }
+        return BallOpenModeCore.sortedWebApps(items).compactMap { app(id: $0.id) }
+    }
+
+    /// Drag-and-drop reorder relative to a target tile; persists manual order.
+    func moveWebApp(_ movingID: UUID, relativeTo targetID: UUID) {
+        let ids = orderedApps().map(\.id)
+        guard let reordered = BallOpenModeCore.movingWebAppIDs(ids, moving: movingID, to: targetID) else {
+            return
+        }
+        applyWebAppOrder(reordered)
+    }
+
+    /// Apply a full explicit order; unknown ids are ignored and missing apps appended.
+    func applyWebAppOrder(_ orderedIDs: [UUID]) {
+        var seen = Set<UUID>()
+        var ordered: [WebApp] = []
+        for id in orderedIDs where seen.insert(id).inserted {
+            if let found = apps.first(where: { $0.id == id }) {
+                ordered.append(found)
+            }
+        }
+        for app in apps where seen.insert(app.id).inserted {
+            ordered.append(app)
+        }
+        guard !ordered.isEmpty else { return }
+        for index in ordered.indices { ordered[index].manualOrder = index }
+        guard ordered != apps else { return }
+        apps = ordered
+        save()
+    }
+
+    /// Edit display name and start URL of an existing Web App. Changing origin
+    /// (or moving outside the manifest scope) clears manifest-derived metadata,
+    /// cached icon and history; old isolated sign-in data is kept under the id.
+    func editApp(id: UUID, name: String?, startURL: String) -> Result<WebApp, WebAppEditFailure> {
+        guard let index = apps.firstIndex(where: { $0.id == id }) else {
+            return .failure(.notFound)
+        }
+        let draft: WebAppEditCore.Draft
+        switch WebAppEditCore.normalized(name: name ?? apps[index].name, urlString: startURL) {
+        case .success(let normalized): draft = normalized
+        case .failure(let failure): return .failure(failure)
+        }
+        guard !apps.contains(where: { $0.id != id && $0.startURL == draft.startURL }) else {
+            return .failure(.duplicateURL)
+        }
+        let previous = apps[index]
+        var updated = previous
+        let resetManifest = WebAppEditCore.manifestMustReset(
+            previousHost: previous.host, previousStartURL: previous.startURL,
+            previousScope: previous.manifestScope, newStartURL: draft.startURL)
+        updated.name = draft.name
+        updated.startURL = draft.startURL
+        updated.host = draft.host
+        if resetManifest {
+            updated.manifestName = nil
+            updated.manifestScope = nil
+            updated.manifestDisplay = nil
+            updated.manifestSourceURL = nil
+            updated.themeColor = nil
+            updated.backgroundColor = nil
+            updated.iconPath = nil
+            WebAppManifestHistoryStore.shared.removeAll(appID: id)
+        }
+        if let last = updated.lastURL, let lastURL = URL(string: last),
+           !updated.isInScope(lastURL) {
+            updated.lastURL = nil
+            updated.lastVisitedAt = nil
+        }
+        guard updated != previous else { return .success(previous) }
+        apps[index] = updated
+        save()
+        if resetManifest, let oldIcon = previous.iconPath {
+            try? FileManager.default.removeItem(atPath: oldIcon)
+        }
+        if previous.launcherPath != nil {
+            Task { @MainActor [weak self] in
+                _ = await self?.installLauncher(for: id)
+            }
+        }
+        return .success(updated)
     }
 
     /// 记录上次停留页（v0.8.1）：同域才记，避免登录跳转把一次性地址留成

@@ -802,6 +802,8 @@ curl -s "$B/webapps/manifest/history?id=<uuid>"
 curl -s -X POST "$B/webapps/manifest/restore" -d '{"id":"<uuid>","entryID":"<entry>","confirm":true}'
 ```
 
+**2026-12-23 Web Apps 整理**：`POST /webapps/edit {id,name?,url?|startURL?}` 修改显示名/起始 URL（校验 http(s)、重复 URL 拒绝 `duplicate-url`、缺 app `webapp-not-found`；换源或越过 manifest scope 清缓存 manifest/图标/历史并保留 id/登录数据/启动器），`POST /webapps/reorder {ids:[uuid]}` 持久化悬浮球手动顺序（`manualOrder`，`GET /webapps` 按该顺序返回并带可选 `manualOrder`）；错误统一 `{ok:false,code,error}`。
+
 **v0.9.41 B-12 边界速记**：`GET /webapps` 新增可选 `hasManifestHistory`；`check` 只读且仅用无 Cookie ephemeral（优先同源已保存 manifest URL，否则页面 HTML 发现；5s/1MB），不写 app/图标；计划仅内存 10 分钟，新检查替换旧计划；`diff` 稳定顺序 `name→startURL→scope→display→themeColor→backgroundColor→icon`，`startURL/scope/display` 标 `breaking`（UI 二次确认）；`apply/restore` 均需 `confirm:true`，apply 校验 app+图标摘要 `baseSnapshot`（变化 `plan-stale`），更新前把旧 manifest/图标写 `StorageRoot/WebApps/manifest-history/<appID>/`（最多 3 条，原子写+.bak），新图标失败保留旧图标并 warning `icon-kept-old`/`icon-fetch-failed`；只改 manifest 字段/图标，保留 id/shareSession/独立 data store/窗口位置/启动器；新 scope 不含 `lastURL` 时清空恢复点；恢复先存 `pre-restore`；删除 app 清历史目录与图标；历史/桥不返回图标二进制/页面 HTML。错误统一 `{ok:false, code, error:"Error: <code>"}`：`webapp-not-found`、`manifest-unavailable`、`check-in-progress`、`plan-not-found`、`plan-expired`、`plan-stale`、`confirm-required`、`history-write-failed`、`write-failed`、`invalid-history`、`restore-failed`、`invalid-input`。快照：`webappmanifestupdate`。
 
 

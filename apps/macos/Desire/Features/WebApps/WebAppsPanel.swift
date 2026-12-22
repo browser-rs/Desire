@@ -4,21 +4,34 @@ import SwiftUI
 /// Web Apps 管理器：卡片式列表 + 过滤 + 打开/启动器/更新/删除动作。
 struct WebAppsPanel: View {
     @ObservedObject private var store = WebAppStore.shared
-    @State private var updatingApp: WebApp?
+    @State private var activeSheet: ActiveSheet?
     @State private var query = ""
     @State private var hoveredID: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.appAccent) private var appAccent: Color
 
+    private enum ActiveSheet: Identifiable {
+        case update(WebApp)
+        case edit(WebApp)
+
+        var id: String {
+            switch self {
+            case .update(let app): return "update-\(app.id.uuidString)"
+            case .edit(let app): return "edit-\(app.id.uuidString)"
+            }
+        }
+    }
+
     private var filteredApps: [WebApp] {
+        let apps = store.orderedApps()
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return store.apps }
+        guard !trimmed.isEmpty else { return apps }
         let folded = BallOpenModeCore.folded(trimmed)
             .split(whereSeparator: { $0.isWhitespace })
             .map(String.init)
-        guard !folded.isEmpty else { return store.apps }
-        return store.apps.filter { app in
+        guard !folded.isEmpty else { return apps }
+        return apps.filter { app in
             let haystack = BallOpenModeCore.folded(app.name + " " + app.host)
             return folded.allSatisfy { haystack.contains($0) }
         }
@@ -37,24 +50,54 @@ struct WebAppsPanel: View {
                     if filteredApps.isEmpty {
                         noResultsState
                     } else {
-                        ScrollView {
-                            LazyVStack(spacing: 8) {
-                                ForEach(filteredApps) { app in
-                                    appCard(app)
-                                }
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.top, 10)
-                            .padding(.bottom, 16)
-                        }
+                        appList
                     }
                 }
             }
         }
         .frame(width: 640, height: 500)
-        .sheet(item: $updatingApp) { app in
-            WebAppManifestUpdateSheet(appID: app.id)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .update(let app):
+                WebAppManifestUpdateSheet(appID: app.id)
+            case .edit(let app):
+                WebAppEditSheet(app: app)
+            }
         }
+    }
+
+    /// Native List enables swipe actions on macOS: swipe right for Edit,
+    /// swipe left for Delete (buttons stay hidden until revealed).
+    private var appList: some View {
+        List {
+            ForEach(filteredApps) { app in
+                appCard(app)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            store.remove(app)
+                        } label: {
+                            Label(String(localized: "Delete"), systemImage: "trash")
+                        }
+                        .accessibilityIdentifier("webapp.swipe.delete")
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                        Button {
+                            activeSheet = .edit(app)
+                        } label: {
+                            Label(String(localized: "Edit"), systemImage: "pencil")
+                        }
+                        .tint(appAccent)
+                        .accessibilityIdentifier("webapp.swipe.edit")
+                    }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 
     // MARK: - Header / states
@@ -210,7 +253,6 @@ struct WebAppsPanel: View {
                 openMenu(app)
                 launcherMenu(app, installed: launcherInstalled)
                 updateButton(app)
-                deleteButton(app)
             }
         }
         .padding(.horizontal, 12)
@@ -232,6 +274,7 @@ struct WebAppsPanel: View {
                 hoveredID = nil
             }
         }
+        .accessibilityIdentifier("webapp.row.\(app.id.uuidString)")
     }
 
     @ViewBuilder
@@ -333,7 +376,7 @@ struct WebAppsPanel: View {
 
     private func updateButton(_ app: WebApp) -> some View {
         Button {
-            updatingApp = app
+            activeSheet = .update(app)
         } label: {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.system(size: 11.5, weight: .semibold))
@@ -346,22 +389,6 @@ struct WebAppsPanel: View {
         .help(String(localized: "Check Update"))
         .accessibilityLabel(Text(String(localized: "Check Update")))
         .accessibilityIdentifier("webapp.manifest.check")
-    }
-
-    private func deleteButton(_ app: WebApp) -> some View {
-        Button(role: .destructive) {
-            store.remove(app)
-        } label: {
-            Image(systemName: "trash")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(Color.red.opacity(0.8))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.red.opacity(0.07)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(String(localized: "Delete"))
-        .accessibilityLabel(Text(String(localized: "Delete")))
     }
 
     private func relativeVisit(_ date: Date) -> String {

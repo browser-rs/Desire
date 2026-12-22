@@ -1561,6 +1561,7 @@ final class AutomationServer {
         eps.append(contentsOf: v0948EndpointCatalog())
         eps.append(contentsOf: v0949EndpointCatalog())
         eps.append(contentsOf: v0950EndpointCatalog())
+        eps.append(contentsOf: webAppsOrganizeEndpointCatalog())
         return eps
     }()
 
@@ -1643,6 +1644,10 @@ final class AutomationServer {
         }
 
         do {
+            if let handled = await Self.webAppsOrganizeEndpoint(method: method, path: path,
+                                                               query: query, body: body) {
+                return try Self.json(handled)
+            }
             if let handled = await Self.v0950Endpoint(method: method, path: path,
                                                      query: query, body: body) {
                 return try Self.json(handled)
@@ -16916,6 +16921,7 @@ case ("GET", "/state"):
         row["chromeVisible"] = PWADisplayCore.chromeMode(display: app.manifestDisplay) != .hidden
         row["themeForeground"] = PWADisplayCore.foregroundHex(forBackground: app.themeColor)
         row["iconPath"] = app.iconPath ?? ""
+        if let manualOrder = app.manualOrder { row["manualOrder"] = manualOrder }
         row["hasManifestHistory"] = WebAppManifestHistoryStore.shared.hasHistory(appID: app.id)
         if let frame = app.windowFrame {
             row["windowFrame"] = ["x": frame.x, "y": frame.y,

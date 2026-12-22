@@ -9,6 +9,18 @@ nonisolated enum BallOpenModeCore {
         let isSharedSession: Bool
         let createdAt: Date
         let lastVisitedAt: Date?
+        let manualOrder: Int?
+
+        init(id: UUID, name: String, host: String, isSharedSession: Bool,
+             createdAt: Date, lastVisitedAt: Date?, manualOrder: Int? = nil) {
+            self.id = id
+            self.name = name
+            self.host = host
+            self.isSharedSession = isSharedSession
+            self.createdAt = createdAt
+            self.lastVisitedAt = lastVisitedAt
+            self.manualOrder = manualOrder
+        }
     }
 
     struct TabItem: Equatable, Sendable, Identifiable {
@@ -38,8 +50,24 @@ nonisolated enum BallOpenModeCore {
         return tokens.allSatisfy { haystack.contains($0) }
     }
 
-    /// Web Apps：最近访问优先（无访问记录的排后），同时间按名称、再按 id 稳定排序。
+    /// Web Apps：有手动次序时先按手动次序（其余无手动次序的按最近访问），否则最近访问优先。
     static func sortedWebApps(_ items: [WebAppItem]) -> [WebAppItem] {
+        guard items.contains(where: { $0.manualOrder != nil }) else {
+            return recentlyUsedWebApps(items)
+        }
+        let manual = items.enumerated().filter { $0.element.manualOrder != nil }
+            .sorted { lhs, rhs in
+                let left = lhs.element.manualOrder ?? 0
+                let right = rhs.element.manualOrder ?? 0
+                if left != right { return left < right }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+        let unmentioned = recentlyUsedWebApps(items.filter { $0.manualOrder == nil })
+        return manual + unmentioned
+    }
+
+    private static func recentlyUsedWebApps(_ items: [WebAppItem]) -> [WebAppItem] {
         items.sorted { lhs, rhs in
             switch (lhs.lastVisitedAt, rhs.lastVisitedAt) {
             case (let l?, let r?) where l != r:
@@ -54,6 +82,19 @@ nonisolated enum BallOpenModeCore {
                 return lhs.id.uuidString < rhs.id.uuidString
             }
         }
+    }
+
+    /// 把 moving 移到 target 前/后（向下移动插到 target 之后，向上移动到 target 之前）。
+    /// 返回 nil 表示前后相同或任一 id 不在列表里。
+    static func movingWebAppIDs(_ ids: [UUID], moving: UUID, to target: UUID) -> [UUID]? {
+        guard let from = ids.firstIndex(of: moving),
+              let to = ids.firstIndex(of: target), from != to else { return nil }
+        var result = ids
+        result.remove(at: from)
+        guard let targetIndex = result.firstIndex(of: target) else { return nil }
+        let insertion = from < to ? min(result.count, targetIndex + 1) : targetIndex
+        result.insert(moving, at: insertion)
+        return result
     }
 
     static func filterWebApps(_ items: [WebAppItem], query: String) -> [WebAppItem] {

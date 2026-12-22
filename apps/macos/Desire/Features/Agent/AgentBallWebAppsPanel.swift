@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 悬浮球「Web Apps」打开形式：手机抽屉式图标网格，最近使用优先，支持过滤与管理入口。
 struct AgentBallWebAppsPanel: View {
@@ -9,6 +10,7 @@ struct AgentBallWebAppsPanel: View {
     @Environment(\.appAccent) private var appAccent: Color
     @State private var query = ""
     @State private var hoveredID: UUID?
+    @State private var draggingID: UUID?
     @State private var showManager = false
 
     private let columns = Array(
@@ -20,7 +22,7 @@ struct AgentBallWebAppsPanel: View {
             BallOpenModeCore.WebAppItem(
                 id: app.id, name: app.name, host: app.host,
                 isSharedSession: app.shareSession, createdAt: app.createdAt,
-                lastVisitedAt: app.lastVisitedAt)
+                lastVisitedAt: app.lastVisitedAt, manualOrder: app.manualOrder)
         })
         return BallOpenModeCore.filterWebApps(items, query: query)
             .compactMap { store.app(id: $0.id) }
@@ -157,6 +159,15 @@ struct AgentBallWebAppsPanel: View {
                             .accessibilityLabel(Text(String(localized: "Open")))
                     }
                 }
+                .padding(5)
+                .background {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.clear)
+                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+                        .opacity(hoveredID == app.id ? 1 : 0)
+                        .scaleEffect(hoveredID == app.id ? 1 : 0.92)
+                }
+                .scaleEffect(hoveredID == app.id ? 1.03 : 1.0)
                 Text(app.name)
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.primary)
@@ -167,17 +178,10 @@ struct AgentBallWebAppsPanel: View {
             .frame(maxWidth: .infinity, alignment: .top)
             .padding(.horizontal, 4)
             .padding(.vertical, 7)
-            .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.clear)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-                    .opacity(hoveredID == app.id ? 1 : 0)
-                    .scaleEffect(hoveredID == app.id ? 1 : 0.92)
-            }
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .scaleEffect(hoveredID == app.id ? 1.01 : 1.0)
+        .opacity(draggingID == app.id ? 0.32 : 1.0)
         .animation(.spring(response: 0.28, dampingFraction: 0.78), value: hoveredID)
         .onHover { hovering in
             if hovering {
@@ -186,6 +190,13 @@ struct AgentBallWebAppsPanel: View {
                 hoveredID = nil
             }
         }
+        .onDrag {
+            draggingID = app.id
+            return NSItemProvider(object: app.id.uuidString as NSString)
+        }
+        .onDrop(of: [UTType.plainText],
+                delegate: AgentBallWebAppDropDelegate(targetID: app.id, store: store,
+                                                      draggingID: $draggingID))
         .help(app.host)
         .accessibilityLabel(Text(app.name))
         .accessibilityIdentifier("ball.webapp.\(app.id.uuidString)")

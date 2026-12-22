@@ -12563,8 +12563,79 @@ func testBallOpenModes() {
           !BallOpenModeCore.canSubmitQuickSearch("")
             && !BallOpenModeCore.canSubmitQuickSearch(" \n\t ")
             && BallOpenModeCore.canSubmitQuickSearch("swift"))
+
+    let withManual = [
+        BallOpenModeCore.WebAppItem(id: idA, name: "Alpha", host: "alpha.test",
+                                    isSharedSession: false, createdAt: t1, lastVisitedAt: t2,
+                                    manualOrder: 1),
+        BallOpenModeCore.WebAppItem(id: idB, name: "Beta", host: "beta.test",
+                                    isSharedSession: true, createdAt: t1, lastVisitedAt: t2),
+        BallOpenModeCore.WebAppItem(id: idC, name: "Gamma", host: "gamma.test",
+                                    isSharedSession: false, createdAt: t1, lastVisitedAt: nil,
+                                    manualOrder: 0),
+        BallOpenModeCore.WebAppItem(id: idD, name: "delta", host: "delta.test",
+                                    isSharedSession: false, createdAt: t1, lastVisitedAt: t1,
+                                    manualOrder: 2),
+    ]
+    check("悬浮球 Web Apps：手动拖动次序优先于最近访问，未指定项排后",
+          BallOpenModeCore.sortedWebApps(withManual).map(\.id) == [idC, idA, idD, idB],
+          BallOpenModeCore.sortedWebApps(withManual).map(\.name).joined(separator: ","))
+    check("悬浮球 Web Apps：拖动移动（下移插后/上移插前/原地不动作）",
+          BallOpenModeCore.movingWebAppIDs([idA, idB, idC, idD], moving: idA, to: idC)
+            == [idB, idC, idA, idD]
+            && BallOpenModeCore.movingWebAppIDs([idA, idB, idC, idD], moving: idD, to: idB)
+            == [idA, idD, idB, idC]
+            && BallOpenModeCore.movingWebAppIDs([idA, idB, idC, idD], moving: idB, to: idB) == nil
+            && BallOpenModeCore.movingWebAppIDs([idA, idB], moving: idC, to: idA) == nil)
 }
 testBallOpenModes()
+
+func testWebAppOrganizeCore() {
+    if case .success(let draft) = WebAppEditCore.normalized(name: "  ", urlString: " example.com/path ") {
+        check("WebApp 编辑：自动补 https/空名回退 host/去空白",
+              draft.name == "example.com" && draft.host == "example.com"
+                && draft.startURL == "https://example.com/path", "\(draft)")
+    } else {
+        check("WebApp 编辑：自动补 https/空名回退 host/去空白", false)
+    }
+    if case .success(let named) = WebAppEditCore.normalized(name: " Docs ", urlString: "http://127.0.0.1:8080/a") {
+        check("WebApp 编辑：显式名称与 http 保留",
+              named.name == "Docs" && named.host == "127.0.0.1" && named.startURL == "http://127.0.0.1:8080/a",
+              "\(named)")
+    } else {
+        check("WebApp 编辑：显式名称与 http 保留", false)
+    }
+    func editFailure(_ result: Result<WebAppEditCore.Draft, WebAppEditFailure>) -> WebAppEditFailure? {
+        if case .failure(let failure) = result { return failure }
+        return nil
+    }
+    check("WebApp 编辑：非法/空 URL 拒绝",
+          editFailure(WebAppEditCore.normalized(name: "x", urlString: "   ")) == .invalidURL
+            && editFailure(WebAppEditCore.normalized(name: "x", urlString: "ftp://example.com/a")) == .invalidURL
+            && editFailure(WebAppEditCore.normalized(name: "x", urlString: "https://")) == .invalidURL)
+    check("WebApp 编辑：换源或越过 manifest scope 才清 manifest 缓存",
+          !WebAppEditCore.manifestMustReset(previousHost: "example.com",
+                                            previousStartURL: "https://example.com/a",
+                                            previousScope: "https://example.com/",
+                                            newStartURL: "https://example.com/b")
+            && WebAppEditCore.manifestMustReset(previousHost: "example.com",
+                                                previousStartURL: "https://example.com/a",
+                                                previousScope: "https://example.com/",
+                                                newStartURL: "https://other.example/a")
+            && WebAppEditCore.manifestMustReset(previousHost: "example.com",
+                                                previousStartURL: "https://example.com/app/start",
+                                                previousScope: "https://example.com/app/",
+                                                newStartURL: "https://example.com/outside")
+            && WebAppEditCore.manifestMustReset(previousHost: "example.com",
+                                                previousStartURL: "https://example.com/a",
+                                                previousScope: nil,
+                                                newStartURL: "http://example.com/a")
+            && !WebAppEditCore.manifestMustReset(previousHost: "example.com",
+                                                 previousStartURL: "https://example.com/a",
+                                                 previousScope: nil,
+                                                 newStartURL: "https://example.com/other"))
+}
+testWebAppOrganizeCore()
 
 func testAgentActionRecord() {
     let id = UUID()

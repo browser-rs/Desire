@@ -30,6 +30,8 @@ nonisolated struct WebApp: Identifiable, Codable, Equatable {
     var backgroundColor: String? = nil
     /// manifest 图标缓存（PNG 路径）；失败回退 favicon。
     var iconPath: String? = nil
+    /// 悬浮球任意拖动后的手动次序（Optional：旧文件缺键 nil，继续按最近访问排序）。
+    var manualOrder: Int? = nil
 
     /// 恢复地址：有 manifest scope 时按 scope（同源 + 路径）校验；否则按
     /// 本应用域名（含子域）——登录跳到第三方 OAuth 页时不要把窗口恢复到

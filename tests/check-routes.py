@@ -20,6 +20,7 @@ EXTENSION_SOURCES = [
     ROOT / "apps/macos/Desire/App/AutomationServer+V0948.swift",
     ROOT / "apps/macos/Desire/App/AutomationServer+V0949.swift",
     ROOT / "apps/macos/Desire/App/AutomationServer+V0950.swift",
+    ROOT / "apps/macos/Desire/App/AutomationServer+WebAppsOrganize.swift",
 ]
 METHODS = "GET|POST|PUT|DELETE|PATCH"
 

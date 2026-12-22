@@ -233980,6 +233980,86 @@
           }
         }
       }
+    },
+    "Edit Web App": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑 Web App"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯 Web App"
+          }
+        }
+      }
+    },
+    "Start URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起始 URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起始 URL"
+          }
+        }
+      }
+    },
+    "Another Web App already uses this URL.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个 Web App 已使用这个 URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個 Web App 已使用這個 URL。"
+          }
+        }
+      }
+    },
+    "This Web App no longer exists.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Web App 已不存在。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Web App 已不存在。"
+          }
+        }
+      }
+    },
+    "Changing the origin clears the cached manifest icon and restores the new site's favicon.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改来源会清除缓存的 manifest 图标并恢复新站点图标。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改來源會清除緩存的 manifest 圖標並恢復新站點圖標。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

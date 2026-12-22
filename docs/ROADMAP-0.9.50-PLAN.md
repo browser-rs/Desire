@@ -1,6 +1,6 @@
 # v0.9.50 规划稿（2026-12-22）—— 审得明 · 查得准 · 改得稳
 
-> **状态**：**实施完成（2026-12-22，待用户说「发」；未推送、未合 main、未发版）**。分支 `feat/v0.9.50`（基线 `main` `5d15d034` + 规划提交 `a18c11c0`；实施提交见 §14）。验证：harness **10637/0**、新定向 E2E **67/67**（8 项，`tests/v0950-e2e.py`）、本地化 **11168** 键/格式 **1404/0**、Debug 构建 0 error/0 warning、静态检查（routes/conventions/Sheet/targeted）通过。基线 v0.9.49 已发版（tag `v0.9.49` → `58f696a9` / 构建 690；闸门回执 `cf586bcf`）。
+> **状态**：**已发版（2026-12-22，tag `v0.9.50` → `80a81418` / 构建 691 / 闸门回执 `1248facb`）**。`feat/v0.9.50` 已快进合入 `main`，`release/v0.9.50` 已推送；实施提交见 §14，发版记录见 §15。验证：harness **10637/0**、新定向 E2E **67/67**（8 项，`tests/v0950-e2e.py`）、本地化 **11176** 键/格式 **1404/0**（含 What's New 后）、Debug 构建 0 error/0 warning、双架构 Release 各 0 警告（稳定自签 `Desire Local Signing`）、静态检查（routes/conventions/Sheet/targeted）通过。基线 v0.9.49 已发版（tag `v0.9.49` → `58f696a9` / 构建 690；闸门回执 `cf586bcf`）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.14（B-23 / A-21 / F-22，2026-12-22 调研候选）、§2.13 v0.9.49 后续、[ROADMAP-0.9.49-PLAN.md](ROADMAP-0.9.49-PLAN.md)、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析报告、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助；本稿 2026-12-22 对基线 `main` `5d15d034` 逐项 grep/读码复核并给 `file:line`，确认无重复机制后立项。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.50`；planning 提交只在文档/索引，不预占实现。
 > **主题**：八主题各 1 项（① B-23 `desire` CLI 版本匹配 Skill 指南与只读能力清单 / ② A-21 高风险写操作变更预演与一次性审批票据（**P0 旗舰**）/ ③ F-22 Snapshot 作用域、ref 生命周期与稳定定位 / ④ W-22 定时任务/工作流时区编辑与批量偏移 / ⑤ V-22 VideoPro 全局调色 Look 库 / ⑥ I-21 ImagePro 统一预设包 schema v2（并入水印预设与资产）/ ⑦ O-23 XLSX 工作表改名跨表公式安全重写 / ⑧ P-22 运营提醒多时段与星期选择）。贯穿 ⑨ 可靠性/质量与 ⑩ 可发现性随所有条目交付；⑪ DPP 本版盘点后无变更；⑫ Website 本版无改版（发版时只做版本/下载/SHASUMS/What's New 同步）；⑬ desire-tools 本版无 Rust 改动。
@@ -1261,7 +1261,7 @@ next day -> prune handled keys -> fresh
 
 ---
 
-## 14. 实施记录（2026-12-22，feat/v0.9.50，实施完成待发版）
+## 14. 实施记录（2026-12-22，已发版）
 
 - **分支**：`feat/v0.9.50`（从 `main` `a18c11c0` 规划提交切出；未推送/未合 main/未发版）；实现提交 `04100c6e`（B-23）→ `c7574f86`（P-22）→ `22555728`（W-22）→ `18f41bc2`（V-22）→ `04051115`（I-21）→ `9f58bf81`（O-23）→ `29202254`（A-21）→ `2402b9d1`（F-22）→ 集成/测试/文档 `a54d799b` → 打磨 `d8421fec`。
 - **八项落地**：① B-23 CLI `skill`/`help --json` + 随包指南（`DesireCLI/desire-skill.md` 打包至 `Contents/Resources/CLI/`）；② A-21 `ActionPlanPreviewCore/Service` + 四工具变更预览/脱敏 + approval snapshot Optional `actionPlan`（手写 decodeIfPresent）+ `ApprovalHistoryEntry.actionPlanHash` + 120s 单次票据与执行前重算 + 主/子代理执行闸 + 恢复不授旧权 + 审批卡预览；③ F-22 `PageSnapshotContractCore` + `PageSnapshotLedger` + `dom-tools.js` scope/generation ref/locator/失效 + 缓存 key + 接管 hook；④ W-22 `ScheduleTimeZoneCore` + `AgentScheduler` 批量计划/应用/撤销 + WorkflowSheet 时区 + Task 时区编辑/批量 Sheet + `scheduleWorkflow.timeZone`；⑤ V-22 `VideoLookLibraryCore/Store` + `VideoEditorStore` 全局 grade/复制 + `ColorLookSheet` Project/Global + 桥；⑥ I-21 `ImagePresetPackV2Core/Service` + 统一 Sheet（五类+资产）+ 旧端点保留；⑦ O-23 `XLSXFormulaRewriteCore` + Service rename 接线/备份/回滚/stats + Viewer 提示 + 桥 stats；⑧ P-22 `PromotionReminderCore/Store/Sheet` 多时段/星期/迁移/每时段去重 + NotificationStore slot identifier + 桥扩展/DEBUG reset。
@@ -1269,3 +1269,15 @@ next day -> prune handled keys -> fresh
 - **打磨补丁（`d8421fec`）**：`/agent/tasks` 列表新增 `id`（W-22 任务 ID 预览/应用可测）；A-21 `scheduleWorkflow` 预览校验 inputs 约束、修正同名任务提示文案、恢复审批卡展示预览过期说明与“继续并重新预览”按钮；O-23 tokenizer 支持带引号的 3D range `'Sheet 1:Sheet 3'!` 并补 table/CF/DV/非法字符串 harness 断言；I-21 E2E 新增真实 PNG 图片水印预设导出（`images/<sha>.png` 资产校验）/导入保留图片预设/undo 清理断言。
 - **已记录偏差/边界**：B-23 wire request schema 保持 1，help/skill JSON 能力 schema=2；A-21 仅 4 个 enforcedTools 进预览/票据（保留 fullAccess/已配置 allow 旧语义），恢复旧快照不授予执行权，桥 `allowTurn/alwaysAllow` 返回 `plan-requires-once`；F-22 失败副作用动作也触发失效（fail-closed），旧裸 ref/导航/接管/新快照后 `stale-ref`；W-22 月度跨日平移 `day-carry-unsupported` 跳过、once 过去跳过（bridge task list 已补 `id`，预览/应用均支持 names/taskIDs）；V-22 应用到纯文字/无视觉目标返回失败零写（需视频轨片段），LUT 健康门禁与全局库 `.bak` 恢复已实现；I-21 v2 manifest 允许总 380/水印 30，通用四类仍沿用 v1 planner 总 300/单类上限（已用真实 PNG 图片水印资产跑通导出/预览/应用/undo）；O-23 图表/透视/外部等仅支持检测拒绝，删除工作表仍拒绝公式引用；P-22 多时段/星期/去重/迁移通过 Core+桥 E2E，UI 未做人工视觉走查（仅构建）；What’s New、版本号、release 闸门/双架构构建留待「发」。
 - **回退点**：所有变更集中在 `feat/v0.9.50` 未合 main；单功能可独立 revert 对应文件；旧持久化字段均 Optional + `decodeIfPresent`；旧 `/image/presets/*`、`/image/batch-watermark/presets/*` 端点未改。
+
+---
+
+## 15. 发版记录（2026-12-22）
+
+- 用户说「发」。`feat/v0.9.50` 快进合入 `main`（规划 `a18c11c0` + 实施 `04100c6e`…`2402b9d1` + 集成 `a54d799b` + 打磨 `d8421fec` + 文档 `f6f500dc`/`75e3bfa6`）；`scripts/release-gates.sh 0.9.50` 回执提交 **`1248facb`**（receipt 记录被测提交 `75e3bfa6`；`releaseBuild=passed` 增量 Release 构建零警告、`smoke=passed` 48/48；`190/agentEval/perf/harness` 按闸门口径 skipped，harness 由 release.sh 复跑）。
+- `scripts/release.sh 0.9.50` 从 main 创建并推送 `release/v0.9.50`，冻结提交 **`80a81418bb3ff16e81fd659617d09502d29499cf`**（版本 0.9.50 / 构建 **691**；CHANGELOG 冻结、pbxproj 版本号、website zh/en、llms.txt、sitemap、What's New 同步）；脚本内 harness **10637/0**、本地化 **11176** 键、What's New **56** 条最新 0.9.50、Rust fmt/clippy/test 全过。
+- 本地双架构构建/签名/打包/上传/回验（稳定自签 `~/.config/desire-signing/env.sh` = **Desire Local Signing**，`DESIRE_SIGNING_ENV` 未设、未启用已吊销 Apple 证书）：arm64 Release 0 警告，x86_64 Release 0 警告；arm64 主程序/sidecar/CLI 架构校验通过；x86_64 无 Rosetta 环境跳过 sidecar/CLI 执行握手（架构与签名校验通过）；`ditto` 打包后 SHA-256 三方一致、解包版本/架构校验通过。
+- 资产（GitHub Release v0.9.50）：`Desire-v0.9.50-macos-arm64.zip` **84,251,525 B** SHA-256 `be9141ce4791308bc344dbcaff8d396dab2b5accd575b00fe5ea2ea16f2118f1`；`Desire-v0.9.50-macos-x86_64.zip` **88,610,216 B** SHA-256 `8d37b790e0000a78dd83806463008aeb4694a81e537d629c2777ed49d5af68fb`；`SHASUMS256.txt` **195 B** SHA-256 `288e49c2af3fd1c2f0856070b637ec9299e887f7028dbf1fe28b8a9bb226fcac`；`rollout.json` **35 B** SHA-256 `f8a512c4576b04219ce0a35f56e7f6ab342df426f883564aef341be1469e5aeb`。tag `v0.9.50` → `80a81418bb3ff16e81fd659617d09502d29499cf`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.50 。
+- 验证汇总：harness 10637/0；新定向 67/67（8 区）；回归 `desire-cli` 31/31、`promotion-calendar-reminders` 12/12；本地化 11176 键三语齐全、格式 1404 键 0 问题；What's New 56 条最新 0.9.50（4 条三语）；Debug 构建 0 error / 0 warning；静态门 conventions 2085 文件零违规 / sheet-scaffold 185/185 / targeted 414 / routes 1226 documented·1288 dispatch inventory ok / CHANGELOG verify 通过。
+- 发版判定：本版改动触及 Agent 审批/回合与页面观察（A-21/F-22），按 §11.3 评估 190/eval 为按需闸门；本次按用户「发」要求执行默认闸门（Release 增量 + 冒烟）与 release.sh 全量 harness/Rust，`190/agentEval/perf` 记录 skipped 未额外占用前台；新 Sheet 未逐项 AX/快照 E2E 的边界沿用 §14。
+- 清理与边界：清理封闭实例、`defaults delete me.siwi.Desire.automation`，确认无残留测试进程/8799 监听；未触碰 `/Applications/Desire.app`；未新增同步域/工具名/Rust 能力。`release/v0.9.50` 已推送并合回 `main`；发版文档回填见本稿与 `ROADMAP.md`/`README.md`/`ROADMAP-BACKLOG.md`/`AGENT-HISTORY.md`。后续迭代路线见 §12.2。

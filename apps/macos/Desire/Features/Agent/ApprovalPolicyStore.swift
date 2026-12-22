@@ -137,11 +137,13 @@ final class ApprovalPolicyStore: ObservableObject {
 
     func recordHistory(toolName: String, decision: String, source: String,
                        host: String? = nil,
-                       explanation: ApprovalDecisionCore.Explanation? = nil) {
+                       explanation: ApprovalDecisionCore.Explanation? = nil,
+                       actionPlanHash: String? = nil) {
         let entry = ApprovalHistoryEntry(
             id: UUID(), toolName: toolName,
             host: ApprovalPolicy.normalizeHost(host), decision: decision,
-            source: source, createdAt: Date(), explanation: explanation)
+            source: source, createdAt: Date(), explanation: explanation,
+            actionPlanHash: actionPlanHash)
         history.insert(entry, at: 0)
         if history.count > Self.maxHistory {
             history = Array(history.prefix(Self.maxHistory))

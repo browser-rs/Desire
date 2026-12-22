@@ -39,13 +39,16 @@ struct ToolApprovalBar: View {
     var actionNotes: [String] = []
     /// 本次审批的真实 gate 决定依据（v0.9.31 A-01）。
     var explanation: ApprovalDecisionCore.Explanation? = nil
+    /// 高风险写操作变更预览（v0.9.50 A-21）。
+    var actionPlan: ActionPlanPreviewCore.Snapshot? = nil
 
     private var isPurchase: Bool { purchase != nil }
     private var isOutbound: Bool { outbound != nil }
     private var isDestructive: Bool { !actionNotes.isEmpty }
-    private var isRestrictedSend: Bool { isPurchase || isOutbound || isDestructive }
+    private var isRestrictedSend: Bool { isPurchase || isOutbound || isDestructive || actionPlan != nil }
 
     private var actionTitle: String {
+        if actionPlan != nil { return String(localized: "Approve Change") }
         if isPurchase { return String(localized: "Place Order") }
         if let outbound {
             return outbound.channel == .email
@@ -107,6 +110,9 @@ struct ToolApprovalBar: View {
                 }
                 if let explanation {
                     ApprovalDecisionReasonsView(explanation: explanation)
+                }
+                if let actionPlan {
+                    actionPlanCard(actionPlan.preview)
                 }
                 // 批量放行预览（v0.8.81 批 3）：批之前先看到会放行几条/什么形状。
                 if onAllowRestOfTurn != nil, approval.risk != .dangerous, !isRestrictedSend {
@@ -180,6 +186,71 @@ struct ToolApprovalBar: View {
         )
         .padding(.horizontal)
         .padding(.bottom, 8)
+    }
+
+    private func actionPlanCard(_ preview: ActionPlanPreviewCore.Preview) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .font(.system(size: 10))
+                Text(String(localized: "Change preview"))
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(String(preview.planHash.prefix(12)))
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            Text(preview.target)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(2)
+            Text(preview.summary)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            ForEach(Array(preview.changes.prefix(8).enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .top, spacing: 6) {
+                    Text(item.kind.uppercased())
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(item.kind == "add" ? AnyShapeStyle(.green)
+                                         : item.kind == "remove" ? AnyShapeStyle(.red)
+                                         : item.kind == "unchanged" ? AnyShapeStyle(.secondary)
+                                         : AnyShapeStyle(.orange))
+                        .frame(width: 62, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.field)
+                            .font(.system(size: 10.5, weight: .medium))
+                        if let before = item.before, let after = item.after {
+                            Text("\(before) → \(after)")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(3)
+                        } else if let after = item.after {
+                            Text(after)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(3)
+                        } else if let before = item.before {
+                            Text(before)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+            }
+            ForEach(Array(preview.warnings.prefix(3).enumerated()), id: \.offset) { _, warning in
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+            }
+            Text(String(localized: "Only this call; state is rechecked before execution (120 s)."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.16), lineWidth: 0.5))
+        .accessibilityIdentifier("approval.plan.card")
     }
 
     // MARK: - Purchase card

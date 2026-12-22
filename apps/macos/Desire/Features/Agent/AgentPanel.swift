@@ -1782,7 +1782,8 @@ struct AgentPanel: View {
                 outbound: approval.outbound,
                 outboundNotes: approval.outboundNotes,
                 actionNotes: approval.actionNotes,
-                explanation: approval.explanation
+                explanation: approval.explanation,
+                actionPlan: approval.actionPlan
             )
         }
     }

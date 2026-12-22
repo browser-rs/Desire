@@ -11,10 +11,13 @@ struct ApprovalHistoryEntry: Codable, Identifiable {
     var createdAt: Date
     /// 本次真实 gate 分支的决定依据（v0.9.31 A-01）；旧记录无此键 = nil。
     var explanation: ApprovalDecisionCore.Explanation?
+    /// 高风险写预览的 planHash（v0.9.50 A-21）；旧记录缺键 = nil。
+    var actionPlanHash: String?
 
     init(id: UUID = UUID(), toolName: String, host: String? = nil,
          decision: String, source: String, createdAt: Date = Date(),
-         explanation: ApprovalDecisionCore.Explanation? = nil) {
+         explanation: ApprovalDecisionCore.Explanation? = nil,
+         actionPlanHash: String? = nil) {
         self.id = id
         self.toolName = toolName
         self.host = host
@@ -22,10 +25,11 @@ struct ApprovalHistoryEntry: Codable, Identifiable {
         self.source = source
         self.createdAt = createdAt
         self.explanation = explanation
+        self.actionPlanHash = actionPlanHash
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, toolName, host, decision, source, createdAt, explanation
+        case id, toolName, host, decision, source, createdAt, explanation, actionPlanHash
     }
 
     init(from decoder: Decoder) throws {
@@ -38,6 +42,7 @@ struct ApprovalHistoryEntry: Codable, Identifiable {
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         explanation = try c.decodeIfPresent(ApprovalDecisionCore.Explanation.self,
                                             forKey: .explanation)
+        actionPlanHash = try c.decodeIfPresent(String.self, forKey: .actionPlanHash)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -49,5 +54,6 @@ struct ApprovalHistoryEntry: Codable, Identifiable {
         try c.encode(source, forKey: .source)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encodeIfPresent(explanation, forKey: .explanation)
+        try c.encodeIfPresent(actionPlanHash, forKey: .actionPlanHash)
     }
 }

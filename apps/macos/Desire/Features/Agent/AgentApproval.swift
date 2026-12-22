@@ -37,4 +37,66 @@ nonisolated struct PendingApprovalSnapshot: Codable, Equatable {
     /// 真实 gate 分支的决定依据（v0.9.31 A-01）；旧快照缺键 = nil。
     var explanation: ApprovalDecisionCore.Explanation? = nil
     var createdAt: Date = Date()
+    /// 高风险写操作变更预览快照（v0.9.50 A-21）；旧快照缺键 = nil。
+    var actionPlan: ActionPlanPreviewCore.Snapshot? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case toolName, argumentsJSON, risk, summary, siteHost, purchase, purchaseNotes
+        case outbound, outboundNotes, actionNotes, explanation, createdAt, actionPlan
+    }
+
+    init(toolName: String, argumentsJSON: String, risk: String, summary: String,
+         siteHost: String?, purchase: PurchaseCore.Intent? = nil,
+         purchaseNotes: [String] = [], outbound: OutboundCore.Request? = nil,
+         outboundNotes: [String] = [], actionNotes: [String]? = nil,
+         explanation: ApprovalDecisionCore.Explanation? = nil,
+         createdAt: Date = Date(), actionPlan: ActionPlanPreviewCore.Snapshot? = nil) {
+        self.toolName = toolName
+        self.argumentsJSON = argumentsJSON
+        self.risk = risk
+        self.summary = summary
+        self.siteHost = siteHost
+        self.purchase = purchase
+        self.purchaseNotes = purchaseNotes
+        self.outbound = outbound
+        self.outboundNotes = outboundNotes
+        self.actionNotes = actionNotes
+        self.explanation = explanation
+        self.createdAt = createdAt
+        self.actionPlan = actionPlan
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        toolName = (try? c.decodeIfPresent(String.self, forKey: .toolName)) ?? ""
+        argumentsJSON = (try? c.decodeIfPresent(String.self, forKey: .argumentsJSON)) ?? ""
+        risk = (try? c.decodeIfPresent(String.self, forKey: .risk)) ?? ""
+        summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
+        siteHost = try? c.decodeIfPresent(String.self, forKey: .siteHost)
+        purchase = try? c.decodeIfPresent(PurchaseCore.Intent.self, forKey: .purchase)
+        purchaseNotes = (try? c.decodeIfPresent([String].self, forKey: .purchaseNotes)) ?? []
+        outbound = try? c.decodeIfPresent(OutboundCore.Request.self, forKey: .outbound)
+        outboundNotes = (try? c.decodeIfPresent([String].self, forKey: .outboundNotes)) ?? []
+        actionNotes = try? c.decodeIfPresent([String].self, forKey: .actionNotes)
+        explanation = try? c.decodeIfPresent(ApprovalDecisionCore.Explanation.self, forKey: .explanation)
+        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        actionPlan = try? c.decodeIfPresent(ActionPlanPreviewCore.Snapshot.self, forKey: .actionPlan)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(toolName, forKey: .toolName)
+        try c.encode(argumentsJSON, forKey: .argumentsJSON)
+        try c.encode(risk, forKey: .risk)
+        try c.encode(summary, forKey: .summary)
+        try c.encodeIfPresent(siteHost, forKey: .siteHost)
+        try c.encodeIfPresent(purchase, forKey: .purchase)
+        try c.encode(purchaseNotes, forKey: .purchaseNotes)
+        try c.encodeIfPresent(outbound, forKey: .outbound)
+        try c.encode(outboundNotes, forKey: .outboundNotes)
+        try c.encodeIfPresent(actionNotes, forKey: .actionNotes)
+        try c.encodeIfPresent(explanation, forKey: .explanation)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(actionPlan, forKey: .actionPlan)
+    }
 }

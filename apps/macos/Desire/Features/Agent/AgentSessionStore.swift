@@ -4737,7 +4737,9 @@ class AgentSessionStore: ObservableObject {
                 toolExecutionObserver?(.started(tc, risk))
                 let startedAt = Date()
                 let result: String
-                if tc.function.name == "spawnSubagent" {
+                if let planError = ActionPlanPreviewService.shared.beginExecution(toolCall: tc) {
+                    result = planError
+                } else if tc.function.name == "spawnSubagent" {
                     // Subagents run here, not in BrowserToolProvider — they
                     // need the loop's approval gate and provider stack.
                     result = await runSubagent(argumentsJSON: tc.function.arguments)
@@ -5258,7 +5260,12 @@ class AgentSessionStore: ObservableObject {
                 let subagentRisk = effectiveRisk(for: tc)
                 toolExecutionObserver?(.started(tc, subagentRisk))
                 let target = webView ?? activeWebView ?? WKWebView()
-                let result = await toolProvider.execute(tc, in: target)
+                let result: String
+                if let planError = ActionPlanPreviewService.shared.beginExecution(toolCall: tc) {
+                    result = planError
+                } else {
+                    result = await toolProvider.execute(tc, in: target)
+                }
                 toolExecutionObserver?(.finished(tc, result))
                 if !result.hasPrefix("Error:") {
                     noteToolUsage(tc.function.name)
@@ -6393,6 +6400,9 @@ class AgentSessionStore: ObservableObject {
 
         // 跨重启恢复的待批决定（v0.8.80 批 3）：续跑回合里第一次遇到匹配调用
         // 时消费。站点"逐次确认"与危险级不被恢复授权绕过（拒绝仍然生效）。
+        if ActionPlanPreviewCore.enforcedTools.contains(toolCall.function.name) {
+            recoveredApprovalGrant = nil
+        }
         if let grant = recoveredApprovalGrant,
            grant.pattern.matches(tool: toolCall.function.name,
                                  siteHost: siteHost,
@@ -6420,6 +6430,7 @@ class AgentSessionStore: ObservableObject {
         // 站点"逐次确认"压过批量；危险级永不进批（resolve 侧也不记录）。
         // 单次批量有上限（v0.8.81 批 3）：用完自动回到逐条审批。
         if !forceConfirm, risk != .dangerous,
+           !ActionPlanPreviewCore.enforcedTools.contains(toolCall.function.name),
            let grantIndex = turnApprovalPatterns.firstIndex(where: {
                $0.matches(tool: toolCall.function.name,
                           siteHost: siteHost,
@@ -6615,6 +6626,20 @@ class AgentSessionStore: ObservableObject {
             let estimate = batchCandidates(after: toolCall, siteHost: host)
             let candidateCount = simulatedBatchCandidateOverride ?? estimate.count
             simulatedBatchCandidateOverride = nil
+            var actionPlan: ActionPlanPreviewCore.Snapshot? = nil
+            if ActionPlanPreviewCore.enforcedTools.contains(toolCall.function.name) {
+                switch ActionPlanPreviewService.shared.preparePreview(for: toolCall) {
+                case .success(let snapshot):
+                    actionPlan = snapshot
+                case .failure(let failure):
+                    ApprovalPolicyStore.shared.recordHistory(
+                        toolName: toolCall.function.name,
+                        decision: "denied (preview-invalid: \(failure.code))",
+                        source: "plan", host: host, explanation: explanation)
+                    continuation.resume(returning: .denied)
+                    return
+                }
+            }
             let approval = PendingToolApproval(
                 toolCall: toolCall,
                 risk: risk,
@@ -6628,6 +6653,7 @@ class AgentSessionStore: ObservableObject {
                 outboundNotes: outboundNotesForApproval,
                 actionNotes: actionNotes,
                 explanation: explanation,
+                actionPlan: actionPlan,
                 continuation: continuation
             )
             pendingApproval = approval
@@ -6644,7 +6670,8 @@ class AgentSessionStore: ObservableObject {
                 outbound: approval.outbound,
                 outboundNotes: approval.outboundNotes,
                 actionNotes: approval.actionNotes.isEmpty ? nil : approval.actionNotes,
-                explanation: explanation)
+                explanation: explanation,
+                actionPlan: actionPlan)
             saveCurrentConversation()
             BridgeEventBus.shared.publish("approvalPending", [
                 "tool": toolCall.function.name,
@@ -6659,6 +6686,9 @@ class AgentSessionStore: ObservableObject {
                 // 以 id 比对防陈旧：迟到的前一个超时不会误杀新审批。
                 self.pendingApproval = nil
                 self.clearStoredApprovalSnapshot(save: true)
+                if pending.actionPlan != nil {
+                    ActionPlanPreviewService.shared.discardPreview(for: pending.toolCall.id)
+                }
                 pending.resume(with: .denied)   // 幂等，与 resolve/cancel 竞态安全
                 Log.agent.info("approval timed out after \(Int(UserPromptCenter.answerTimeout))s: \(toolCall.function.name, privacy: .public)")
             }
@@ -6703,12 +6733,35 @@ class AgentSessionStore: ObservableObject {
     /// - `.deny` → `ApprovalPolicy` 的 host 规则（deny）。
     /// dangerous 普通工具不提供站点长期放行（`pendingApprovalSiteHost` 已隐藏
     /// 入口）；桥若强传 siteGrant，也只对 DPP 动作生效。
-    func resolveApproval(_ decision: ApprovalDecision, siteGrant: Bool = false, batch: Bool = false) {
+    func resolveApproval(_ rawDecision: ApprovalDecision, siteGrant: Bool = false, batch: Bool = false) {
         approvalTimeoutTask?.cancel()
         approvalTimeoutTask = nil
         guard let approval = pendingApproval else { return }
         pendingApproval = nil
         clearStoredApprovalSnapshot(save: true)
+
+        var decision = rawDecision
+        let planHash = approval.actionPlan?.preview.planHash
+        if let plan = approval.actionPlan {
+            if decision == .alwaysAllow { decision = .allowOnce }
+            if decision != .deny {
+                switch ActionPlanPreviewService.shared.issueTicket(for: approval.toolCall, snapshot: plan) {
+                case .success:
+                    break
+                case .failure(let failure):
+                    ApprovalPolicyStore.shared.recordHistory(
+                        toolName: approval.toolCall.function.name,
+                        decision: "denied (plan-\(failure.code))",
+                        source: "plan", host: approval.siteHost,
+                        explanation: approval.explanation, actionPlanHash: planHash)
+                    ActionPlanPreviewService.shared.discardPreview(for: approval.toolCall.id)
+                    approval.resume(with: .denied)
+                    return
+                }
+            } else {
+                ActionPlanPreviewService.shared.discardPreview(for: approval.toolCall.id)
+            }
+        }
 
         let tool = approval.toolCall.function.name
         let site = ApprovalPolicy.normalizeHost(approval.siteHost)
@@ -6720,30 +6773,32 @@ class AgentSessionStore: ObservableObject {
         var historyDecision = decision == .deny ? "denied" : "allowed"
 
         // DPP 逐动作放行（0.6.7）：Always Allow 与「本站始终允许」都落到
-        // 「站点 × 动作」表（后者在卡上显式标注范围）。
-        if decision == .alwaysAllow, isDPPAction,
-           let dppHost, let dppAction {
-            DPPActionApprovals.shared.allow(host: dppHost,
-                                            frameHost: dppActionFrameHost(for: approval.toolCall.id),
-                                            actionName: dppAction)
-            if siteGrant {
-                historyDecision = "allowed (site grant: \(dppHost) × \(dppAction))"
-            }
-        } else if siteGrant, canSiteGrant, let site {
-            switch decision {
-            case .alwaysAllow:
-                ApprovalPolicyStore.shared.addRule(toolName: tool, decision: .allow, host: site)
-                historyDecision = "allowed (site rule: \(site))"
-            case .deny:
-                ApprovalPolicyStore.shared.addRule(toolName: tool, decision: .deny, host: site)
-                historyDecision = "denied (site rule: \(site))"
-            case .allowOnce:
-                break
+        // 「站点 × 动作」表（后者在卡上显式标注范围）。plan-backed 审批不支持长期/站点/批量。
+        if approval.actionPlan == nil {
+            if decision == .alwaysAllow, isDPPAction,
+               let dppHost, let dppAction {
+                DPPActionApprovals.shared.allow(host: dppHost,
+                                                frameHost: dppActionFrameHost(for: approval.toolCall.id),
+                                                actionName: dppAction)
+                if siteGrant {
+                    historyDecision = "allowed (site grant: \(dppHost) × \(dppAction))"
+                }
+            } else if siteGrant, canSiteGrant, let site {
+                switch decision {
+                case .alwaysAllow:
+                    ApprovalPolicyStore.shared.addRule(toolName: tool, decision: .allow, host: site)
+                    historyDecision = "allowed (site rule: \(site))"
+                case .deny:
+                    ApprovalPolicyStore.shared.addRule(toolName: tool, decision: .deny, host: site)
+                    historyDecision = "denied (site rule: \(site))"
+                case .allowOnce:
+                    break
+                }
             }
         }
 
-        // 批量放行（v0.8.80 批 3）：只批同类、危险级不进批；审计行写明范围。
-        if batch, decision != .deny, approval.risk != .dangerous {
+        // 批量放行（v0.8.80 批 3）：只批同类、危险级不进批；plan-backed 永不进批。
+        if approval.actionPlan == nil, batch, decision != .deny, approval.risk != .dangerous {
             let pattern = ApprovalBatchPattern(
                 tool: tool,
                 siteHost: approval.siteHost,
@@ -6751,21 +6806,20 @@ class AgentSessionStore: ObservableObject {
             if !turnApprovalPatterns.contains(pattern) {
                 turnApprovalPatterns.append(pattern)
             }
-            // 单次"批准本轮剩余"最多自动放行 maxBatch 条后续同类调用。
             turnApprovalRemaining[pattern] = ApprovalBatchPattern.maxBatch
             let keys = pattern.argumentKeys.isEmpty
                 ? "no arguments"
                 : pattern.argumentKeys.joined(separator: ",")
             historyDecision = "allowed (rest of turn; up to \(ApprovalBatchPattern.maxBatch) similar \(tool) calls; keys: \(keys))"
         }
+        if let planHash {
+            historyDecision = decision == .deny ? "denied (plan)" : "allowed (plan \(planHash.prefix(8)))"
+        }
 
         ApprovalPolicyStore.shared.recordHistory(
-            toolName: tool, decision: historyDecision, source: "ui", host: site,
-            explanation: approval.explanation)
+            toolName: tool, decision: historyDecision, source: approval.actionPlan == nil ? "ui" : "plan",
+            host: site, explanation: approval.explanation, actionPlanHash: planHash)
 
-        // runCommand 被批准 = 用户认可这条命令 → binary 顺带入系统访问
-        // 允许列表（下次同类命令免审批）。 Dangerous 层级也入列——审批卡
-        // 上展示的就是完整命令行，批准即信任。
         if decision != .deny, tool == "runCommand" || tool == "runBackgroundCommand",
            let args = try? JSONSerialization.jsonObject(with: Data(approval.toolCall.function.arguments.utf8)) as? [String: Any],
            let commandTool = args["tool"] as? String {
@@ -6777,15 +6831,12 @@ class AgentSessionStore: ObservableObject {
         case .allowOnce:
             outcome = .allowedOnce
         case .alwaysAllow:
-            // Persist the global whitelist entry. Dangerous tools never reach
-            // here because the UI disables "Always Allow" for them; site-scoped
-            // grants must NOT widen to a global whitelist.
-            if !siteGrant && approval.risk != .dangerous {
+            if approval.actionPlan == nil, !siteGrant && approval.risk != .dangerous {
                 var current = preference.allowedTools
                 current.insert(tool)
                 preference.allowedTools = current
             }
-            outcome = .allowedAlways
+            outcome = approval.actionPlan == nil ? .allowedAlways : .allowedOnce
         case .deny:
             outcome = .denied
         }
@@ -6807,6 +6858,20 @@ class AgentSessionStore: ObservableObject {
         guard let record = recoveredApproval else { return }
         recoveredApproval = nil
         activeApprovalSnapshot = nil
+        if let plan = record.actionPlan {
+            recoveredApprovalGrant = nil
+            ApprovalPolicyStore.shared.recordHistory(
+                toolName: record.toolName,
+                decision: allow ? "denied (recovered preview expired)" : "denied (recovered preview)",
+                source: "recovered", host: record.siteHost,
+                explanation: record.explanation, actionPlanHash: plan.preview.planHash)
+            saveCurrentConversation()
+            if hasInterruptedTurn {
+                appendExternalNote("[the previous write preview expired after restart — re-request this tool to generate a fresh preview]")
+                _ = resumeInterruptedTurn(origin: origin)
+            }
+            return
+        }
         recoveredApprovalGrant = (allow, ApprovalBatchPattern(
             tool: record.toolName,
             siteHost: record.siteHost,
@@ -6972,6 +7037,8 @@ final class PendingToolApproval: Identifiable {
     let actionNotes: [String]
     /// 本次真实 gate 分支的决定依据（v0.9.31 A-01）。
     let explanation: ApprovalDecisionCore.Explanation?
+    /// 高风险写操作变更预览（v0.9.50 A-21）；nil = 普通审批。
+    let actionPlan: ActionPlanPreviewCore.Snapshot?
     private var continuation: CheckedContinuation<ApprovalOutcome, Never>?
 
     init(toolCall: AgentToolCall, risk: ToolRisk, argumentsSummary: String,
@@ -6984,6 +7051,7 @@ final class PendingToolApproval: Identifiable {
          outboundNotes: [String] = [],
          actionNotes: [String] = [],
          explanation: ApprovalDecisionCore.Explanation? = nil,
+         actionPlan: ActionPlanPreviewCore.Snapshot? = nil,
          continuation: CheckedContinuation<ApprovalOutcome, Never>) {
         self.toolCall = toolCall
         self.risk = risk
@@ -6997,6 +7065,7 @@ final class PendingToolApproval: Identifiable {
         self.outboundNotes = outboundNotes
         self.actionNotes = actionNotes
         self.explanation = explanation
+        self.actionPlan = actionPlan
         self.continuation = continuation
     }
 

@@ -51,3 +51,28 @@
 ## 提交状态
 
 实现与定向检查：`bbd98c13`；本地分支 `codex/apidebug-improvements`，未推送、未合main、未发版。VideoPro已合回本地main，与本专项状态区分。
+
+## 2026-12-23 重做：多标签 API 工作台（feat/apidebug-redesign）
+
+> 基线 `main` `6c8c1080`（v0.9.50 发版后）；按 Apifox / Thunder Client / VS Code REST Client / Bruno / Hoppscotch 的共性重做交互，保留本地优先、无同步域、无新 Agent 工具名、不联网直到用户发送。
+
+### 实现范围
+
+- **多标签会话**：`APIDebugStore` 从单草稿改为 `tabs: [APIDebugWorkspaceTab]` + `activeTabID`，每标签独立草稿/响应/流/格式缓存/加载与错误状态；HTTP/SSE/WS 任务、取消代次、格式化缓存全部改为按 tabID 所有权，切换标签不打断后台请求，旧任务仍不能回写新状态；`newRequest/selectTab/closeTab/loadSaved/loadHistory`、`isDirty`（未保存点）与集合文件夹分组。
+- **纯逻辑**：新增 `APIDebugInspectCore`（Foundation-only，已加入 `tests/run.sh`）——查询串解析/编码/URL 同步、Set-Cookie（含折叠头与 Expires 逗号）解析、`APIDebugAssertion` 声明式断言（状态码/耗时/标头/JSONPath/正文包含 + 操作符，输出 actual/detail）、cURL/JavaScript/Swift/Python 代码片段（按当前环境解析变量）、受限 JSON 预览树（节点/深度上限）。
+- **模型兼容**：`APIDebugRequest.assertions`、`APIDebugSavedRequest.folder`、`APIDebugResponse.timing`、`APIDebugTiming`、`APIDebugCookie`、`APIDebugWorkspaceTab`、JSON 树节点等；旧持久化 JSON 缺键默认空/可选，不带新字段也能解码。`APIDebugNetworkMetricsCollector` 收集 URLSession 事务指标（DNS/TCP/TLS/TTFB/下载/总耗时）。
+- **界面**：顶栏（上下文、保存状态、环境快捷按钮、保存、代码、AI 开关）；多请求标签条；集合/历史分栏 + 搜索 + 文件夹折叠 + 环境底栏；环境快捷编辑 popover（切换/编辑变量，进入完整管理 Sheet）；请求编辑器参数/标头/正文/认证/测试（JSON 编辑器填满请求区，查询参数与 URL 同步，断言行内编辑）；响应检查器正文（美化/原始/预览树）、标头、Cookie 表、真实时间线瀑布、断言结果（通过/失败/实际值）；代码片段 Sheet（4 语言 + 复制）；重做 AI 轨道（上下文脱敏徽标、输出卡、快捷操作）；WebSocket/SSE 消息面板（状态徽标、自动滚动、多行发送框）。
+- **桥/文档**：`POST /api-debug/request` 可选 `assertions`，`POST /api-debug/save` 可选 `folder`，`GET /api-debug/state` 返回 request.assertions/saved.folder/response.timing；`docs/BRIDGE.md` 已同步；旧端点/字段/收集与历史上限不变。
+
+### 验证
+
+- `tests/run.sh`：**10653/0**（新增 16 项 API inspect 断言：查询/Cookie/断言/JSONPath/代码片段/JSON 预览/模型兼容）；本地化 **11251** 键，格式 **1411/0**；Sheet **186/186**；routes inventory ok；conventions **2094 文件零违规**。
+- Debug arm64 构建：`BUILD SUCCEEDED`，**0 error / 0 warning**。
+- 定向 E2E：`api-debug` **25/25**（新增 timing 字段、断言桥读写、保存 folder 分组）；`api-debug-reliability` **20/20**（取消/替换所有权、2MB UTF8 边界、WS 握手、1440×900 离屏快照）；离屏快照人工目检确认多栏布局、请求正文编辑器与响应检查器渲染。
+
+### 本轮边界
+
+- 未实现脚本执行（前置/后置 JS）与命令面板；保留为后续迭代，不用死 UI 占位。
+- 多标签草稿为进程内会话状态（集合/历史/环境仍按既有 `apiDebug.*` 键持久化）；重启后打开集合或历史重新开标签。
+- 未引入 Postman/OpenAPI 导入、GraphQL/gRPC 或 mock；`copy URL/cURL`、环境管理器等既有入口保留兼容。
+- SSE/WS 收发仍沿用现有单连接流模型；只做展示与输入重做，不新增协议能力或同步域。

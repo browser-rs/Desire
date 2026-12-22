@@ -2,64 +2,27 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// ImagePro 统一预设迁移包 Sheet（v0.9.40 I-11）：导出四类预设、预览冲突/无效条目、
-/// 按 rename/skip/replace 策略应用。只写四个预设 Store，不改当前文档/图层。
+/// ImagePro 统一预设迁移包 Sheet（v0.9.50 I-21 / schema v2）：
+/// 导出/导入 adjust/export/text/brush/watermark 五类与受管图片资产；兼容 v1 两类旧包。
 struct ImagePresetLibrarySheet: View {
     @ObservedObject private var adjustStore = ImageAdjustPresetStore.shared
     @ObservedObject private var exportStore = ImageExportPresetStore.shared
     @ObservedObject private var textStore = ImageTextPresetStore.shared
     @ObservedObject private var brushStore = ImageBrushPresetStore.shared
+    @ObservedObject private var watermarkStore = ImageBatchWatermarkStore.shared
 
-    @State private var exportAdjust = true
-    @State private var exportExport = true
-    @State private var exportText = true
-    @State private var exportBrush = true
-    @State private var packPath: String?
-    @State private var preview: PreviewModel?
-    @State private var policy: ImagePresetPackCore.ConflictPolicy = .rename
+    @State private var preview: ImagePresetPackV2Service.Preview?
+    @State private var policy: ImagePresetPackV2Core.ConflictPolicy = .rename
     @State private var message: String?
     @State private var messageIsError = false
     @State private var showReplaceConfirm = false
-
-    private struct PreviewModel: Equatable {
-        var packHash: String
-        var counts: [String: Int]
-        var validBySection: [String: Int]
-        var invalid: [IssueRow]
-        var conflicts: [ConflictRow]
-        var normalized: Int
-        var sectionsPresent: [String]
-    }
-
-    private struct IssueRow: Equatable {
-        var section: String
-        var index: Int
-        var name: String
-        var reason: String
-    }
-
-    private struct ConflictRow: Equatable {
-        var section: String
-        var name: String
-        var existingName: String
-        var action: String
-        var finalName: String
-    }
-
-    private var selectedSections: [String] {
-        var result: [String] = []
-        if exportAdjust { result.append("adjust") }
-        if exportExport { result.append("export") }
-        if exportText { result.append("text") }
-        if exportBrush { result.append("brush") }
-        return result
-    }
+    @State private var undoAvailable = false
 
     var body: some View {
         DesireSheetScaffold(
             icon: "square.stack.3d.up",
             title: String(localized: "Preset Pack Library"),
-            subtitle: String(localized: "Packages contain preset values only; no images, layers or document content."),
+            subtitle: String(localized: "One v2 pack carries all preset types and managed watermark images; legacy v1 packs remain importable."),
             width: 760,
             height: 640,
             closeTitle: String(localized: "Close"),
@@ -67,7 +30,7 @@ struct ImagePresetLibrarySheet: View {
             scrollsContent: false,
             actions: { EmptyView() },
             content: {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     countsRow
                     Divider()
                     HStack(alignment: .top, spacing: 16) {
@@ -85,13 +48,12 @@ struct ImagePresetLibrarySheet: View {
                     }
                 }
             },
-            footer: { EmptyView() }
-        )
+            footer: { EmptyView() })
         .accessibilityIdentifier("image.presetLibrary.sheet")
         .onChange(of: policy) { _, _ in refreshPreview() }
         .alert(String(localized: "Replace existing presets?"), isPresented: $showReplaceConfirm) {
             Button(String(localized: "Replace Presets"), role: .destructive) {
-                performApply(confirm: true)
+                applyPreview(confirm: true)
             }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
@@ -100,7 +62,7 @@ struct ImagePresetLibrarySheet: View {
     }
 
     private var countsRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             countChip(String(localized: "Adjust"), adjustStore.presets.count,
                       identifier: "image.presetLibrary.count.adjust")
             countChip(String(localized: "Export"), exportStore.presets.count,
@@ -109,14 +71,16 @@ struct ImagePresetLibrarySheet: View {
                       identifier: "image.presetLibrary.count.text")
             countChip(String(localized: "Brush"), brushStore.presets.count,
                       identifier: "image.presetLibrary.count.brush")
+            countChip(String(localized: "Watermark"), watermarkStore.presets.count,
+                      identifier: "image.presetLibrary.count.watermark")
             Spacer()
         }
     }
 
     private func countChip(_ title: String, _ count: Int, identifier: String) -> some View {
         Text("\(title): \(count)")
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .padding(.horizontal, 8)
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
             .accessibilityIdentifier(identifier)
@@ -124,25 +88,16 @@ struct ImagePresetLibrarySheet: View {
 
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Presets to Export"))
+            Text(String(localized: "Export v2 Pack"))
                 .font(.system(size: 12, weight: .semibold))
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(String(localized: "Adjust"), isOn: $exportAdjust)
-                Toggle(String(localized: "Export"), isOn: $exportExport)
-                Toggle(String(localized: "Text"), isOn: $exportText)
-                Toggle(String(localized: "Brush"), isOn: $exportBrush)
-            }
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
+            Text(String(localized: "Includes adjust, export, text, brush and watermark presets plus managed watermark images. Existing folders are never overwritten."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button(String(localized: "Export Pack…")) { exportPack() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(selectedSections.isEmpty)
                 .accessibilityIdentifier("image.presetLibrary.export")
-            Text(String(localized: "Choose which preset types to include. Existing files are never overwritten without confirmation."))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer()
         }
         .frame(width: 220, alignment: .leading)
@@ -159,17 +114,15 @@ struct ImagePresetLibrarySheet: View {
                     .controlSize(.small)
                     .accessibilityIdentifier("image.presetLibrary.choose")
             }
-            if let packPath {
-                Text(packPath)
+            if let preview {
+                Text(preview.sourcePath)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-            }
-            if let preview {
                 previewView(preview)
             } else {
-                Text(String(localized: "No pack selected."))
+                Text(String(localized: "No pack selected. Choose a v2 folder, v1 watermark folder, or legacy v1 JSON file."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -179,15 +132,21 @@ struct ImagePresetLibrarySheet: View {
                 Text(String(localized: "Conflict Policy"))
                     .font(.caption)
                 Picker("", selection: $policy) {
-                    Text(String(localized: "Rename conflicts")).tag(ImagePresetPackCore.ConflictPolicy.rename)
-                    Text(String(localized: "Skip conflicts")).tag(ImagePresetPackCore.ConflictPolicy.skip)
-                    Text(String(localized: "Replace conflicts")).tag(ImagePresetPackCore.ConflictPolicy.replace)
+                    Text(String(localized: "Rename conflicts")).tag(ImagePresetPackV2Core.ConflictPolicy.rename)
+                    Text(String(localized: "Skip conflicts")).tag(ImagePresetPackV2Core.ConflictPolicy.skip)
+                    Text(String(localized: "Replace conflicts")).tag(ImagePresetPackV2Core.ConflictPolicy.replace)
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .controlSize(.small)
                 .accessibilityIdentifier("image.presetLibrary.policy")
                 Spacer()
+                if undoAvailable {
+                    Button(String(localized: "Undo")) { undoImport() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("image.presetLibrary.undo")
+                }
                 Button(String(localized: "Apply Import")) { requestApply() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -204,169 +163,161 @@ struct ImagePresetLibrarySheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func previewView(_ model: PreviewModel) -> some View {
+    private func previewView(_ model: ImagePresetPackV2Service.Preview) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(format: String(localized: "%lld valid · %lld conflict · %lld invalid · %lld normalized"),
-                        Int64(model.counts["valid"] ?? 0),
-                        Int64(model.counts["conflict"] ?? 0),
-                        Int64(model.counts["invalid"] ?? 0),
-                        Int64(model.normalized)))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+            Text(String(format: String(localized: "Source %@ · %lld adjust · %lld export · %lld text · %lld brush · %lld watermark · %lld asset(s)"),
+                        model.sourceSchema,
+                        Int64(model.counts.adjust), Int64(model.counts.export), Int64(model.counts.text),
+                        Int64(model.counts.brush), Int64(model.counts.watermark), Int64(model.assetCount)))
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("image.presetLibrary.importPreview")
+            Text(String(format: String(localized: "Resulting total: %lld / 380 · %lld invalid item(s)"),
+                        Int64(model.resultingCounts.total),
+                        Int64(model.issues.count)))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    if !model.conflicts.isEmpty {
-                        Text(String(localized: "Conflicts"))
-                            .font(.system(size: 10.5, weight: .semibold))
-                        ForEach(Array(model.conflicts.enumerated()), id: \.offset) { _, row in
-                            HStack(spacing: 6) {
-                                Text(row.section)
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, alignment: .leading)
-                                Text(row.name)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(model.items.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 6) {
+                            Text(item.action.uppercased())
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(item.action == "skip"
+                                                 ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                                .frame(width: 52, alignment: .leading)
+                            Text(item.section)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 66, alignment: .leading)
+                            Text(item.name)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                            if item.finalName != item.name {
+                                Text("→ \(item.finalName)")
                                     .font(.system(size: 10.5))
-                                    .lineLimit(1)
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 8))
-                                    .foregroundStyle(.tertiary)
-                                Text(row.action == "skip" ? String(localized: "Skip conflicts")
-                                     : (row.finalName.isEmpty ? row.name : row.finalName))
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(row.action == "replace" ? Color.orange : Color.secondary)
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
+                            Spacer()
                         }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.04)))
                     }
-                    if !model.invalid.isEmpty {
-                        Text(String(localized: "Invalid Items"))
-                            .font(.system(size: 10.5, weight: .semibold))
-                        ForEach(Array(model.invalid.enumerated()), id: \.offset) { _, row in
-                            HStack(spacing: 6) {
-                                Text(row.section)
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, alignment: .leading)
-                                Text(row.name.isEmpty ? "#\(row.index)" : row.name)
-                                    .font(.system(size: 10.5))
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(row.reason)
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(.red)
-                            }
+                    ForEach(Array(model.issues.enumerated()), id: \.offset) { _, issue in
+                        HStack(spacing: 6) {
+                            Text(String(localized: "INVALID"))
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.orange)
+                                .frame(width: 52, alignment: .leading)
+                            Text(issue.section)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 66, alignment: .leading)
+                            Text(issue.name)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                            Text(issue.reason)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                            Spacer()
                         }
-                    }
-                    if model.conflicts.isEmpty && model.invalid.isEmpty {
-                        Text(String(localized: "No conflicts or invalid items."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
                     }
                 }
-                .padding(4)
             }
+            .frame(maxHeight: 260)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    // MARK: - Actions
-
     private func exportPack() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType.json]
-        panel.nameFieldStringValue = "desire-image-presets.json"
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let existed = FileManager.default.fileExists(atPath: url.path)
-        let result = ImagePresetPackService.export(
-            path: url.path, sections: selectedSections, overwrite: existed)
-        handle(result)
-        if result["ok"] as? Bool == true {
-            let counts = result["counts"] as? [String: Int] ?? [:]
-            let bytes = result["bytes"] as? Int ?? 0
-            let hash = (result["packHash"] as? String ?? "").prefix(12)
-            message = String(format: String(localized: "Exported %lld presets (%lld bytes) · %@"),
-                             Int64(counts["total"] ?? 0), Int64(bytes), String(hash))
+        panel.prompt = String(localized: "Export Here")
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        switch ImagePresetPackV2Service.export(parent: parent.path) {
+        case .failure(let failure):
+            message = failure.message
+            messageIsError = true
+        case .success(let payload):
+            let counts = payload["counts"] as? [String: Int] ?? [:]
+            message = String(format: String(localized: "Exported v2 preset pack: %@ · %lld preset(s) · %lld asset(s)"),
+                             payload["path"] as? String ?? "",
+                             Int64(counts["total"] ?? 0), Int64(payload["assetCount"] as? Int ?? 0))
+            messageIsError = false
         }
     }
 
     private func choosePack() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType.json]
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        packPath = url.path
-        refreshPreview()
+        switch ImagePresetPackV2Service.preview(path: url.path, policyRaw: policy.rawValue) {
+        case .failure(let failure):
+            preview = nil
+            message = failure.message
+            messageIsError = true
+        case .success(let value):
+            preview = value
+            message = nil
+        }
     }
 
     private func refreshPreview() {
-        guard let packPath else { return }
-        let result = ImagePresetPackService.preview(
-            path: packPath, conflictPolicy: policy.rawValue)
-        guard result["ok"] as? Bool == true else {
+        guard let current = preview else { return }
+        switch ImagePresetPackV2Service.preview(path: current.sourcePath, policyRaw: policy.rawValue) {
+        case .failure(let failure):
             preview = nil
-            handle(result)
-            return
+            message = failure.message
+            messageIsError = true
+        case .success(let value):
+            preview = value
         }
-        message = nil
-        messageIsError = false
-        let invalidRaw = result["invalid"] as? [[String: Any]] ?? []
-        let conflictRaw = result["conflicts"] as? [[String: Any]] ?? []
-        preview = PreviewModel(
-            packHash: result["packHash"] as? String ?? "",
-            counts: result["counts"] as? [String: Int] ?? [:],
-            validBySection: result["valid"] as? [String: Int] ?? [:],
-            invalid: invalidRaw.map {
-                IssueRow(section: $0["section"] as? String ?? "",
-                         index: $0["index"] as? Int ?? 0,
-                         name: $0["name"] as? String ?? "",
-                         reason: $0["reason"] as? String ?? "")
-            },
-            conflicts: conflictRaw.map {
-                ConflictRow(section: $0["section"] as? String ?? "",
-                            name: $0["name"] as? String ?? "",
-                            existingName: $0["existingName"] as? String ?? "",
-                            action: $0["action"] as? String ?? "",
-                            finalName: $0["finalName"] as? String ?? "")
-            },
-            normalized: result["normalizedCount"] as? Int ?? 0,
-            sectionsPresent: result["sectionsPresent"] as? [String] ?? [])
     }
 
     private func requestApply() {
-        guard preview != nil, packPath != nil else { return }
-        if policy == .replace {
+        guard let preview else { return }
+        if preview.requiresConfirmReplace && policy == .replace {
             showReplaceConfirm = true
         } else {
-            performApply(confirm: false)
+            applyPreview(confirm: false)
         }
     }
 
-    private func performApply(confirm: Bool) {
-        guard let packPath, let preview else { return }
-        let result = ImagePresetPackService.apply(
-            path: packPath, conflictPolicy: policy.rawValue, confirm: confirm,
-            expectedSHA256: preview.packHash)
-        guard result["ok"] as? Bool == true else {
-            handle(result)
-            return
+    private func applyPreview(confirm: Bool) {
+        guard let preview else { return }
+        switch ImagePresetPackV2Service.apply(planID: preview.planID, planHash: preview.planHash,
+                                             confirmReplace: confirm) {
+        case .failure(let failure):
+            message = failure.message
+            messageIsError = true
+        case .success(let result):
+            message = String(format: String(localized: "Applied preset pack: %lld updated · %lld skipped; one-step Undo available."),
+                             Int64(result.appliedCount), Int64(result.skippedCount))
+            messageIsError = false
+            undoAvailable = result.undoAvailable
+            self.preview = nil
         }
-        messageIsError = false
-        let applied = result["applied"] as? [String: [String: Int]] ?? [:]
-        let added = applied.values.reduce(0) { $0 + ($1["added"] ?? 0) }
-        let replaced = applied.values.reduce(0) { $0 + ($1["replaced"] ?? 0) }
-        let skipped = applied.values.reduce(0) { $0 + ($1["skipped"] ?? 0) }
-        message = String(format: String(localized: "Imported: %lld added · %lld replaced · %lld skipped"),
-                         Int64(added), Int64(replaced), Int64(skipped))
-        refreshPreview()
     }
 
-    private func handle(_ payload: [String: Any]) {
-        guard payload["ok"] as? Bool != true else { return }
-        let code = payload["code"] as? String ?? "failed"
-        message = ImagePresetPackService.message(for: code)
-        messageIsError = true
+    private func undoImport() {
+        switch ImagePresetPackV2Service.undo() {
+        case .failure(let failure):
+            message = failure.message
+            messageIsError = true
+        case .success(let result):
+            undoAvailable = false
+            message = String(format: String(localized: "Undid import: restored %lld preset(s), removed %lld new asset(s)."),
+                             Int64(result.restored), Int64(result.removedAssets))
+            messageIsError = false
+        }
     }
 }
 

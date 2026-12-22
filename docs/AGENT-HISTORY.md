@@ -2107,6 +2107,6 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 ## v0.9.50 实施沉淀（2026-12-22，feat/v0.9.50，待发版）
 
 - 八主题八项实现：B-23 CLI `skill`/`help --json` 与随包指南；A-21 四工具变更预览/脱敏/planHash/120s 单次票据与审批历史 `actionPlanHash`；F-22 snapshot scope/代际 ref/locator/失效；W-22 时区+批量偏移预览/应用/undo；V-22 全局 Look 库；I-21 统一预设包 v2；O-23 XLSX 改名公式安全重写；P-22 多时段/星期提醒。
-- 验证：harness **10631/0**；`tests/v0950-e2e.py` **65/65**（8 区，封闭实例桥）；回归 `desire-cli` 31/31、`promotion-calendar-reminders` 12/12；本地化 11164 键、格式 1404/0；conventions 2085 零违规、Sheet 185/185、routes inventory ok、targeted 414；Debug arm64 0 error/0 warning。
-- 注意：I-21 v2 通用四类仍用 v1 planner 总 300 上限（v2 总上限 380/水印 30）；图片资产路径已实现但 E2E 主要用文本水印夹具；A-21 保留 fullAccess/已配置 allow 的旧语义，仅询问分支接预览/票据；F-22 失败副作用动作也会失效 ref（fail-closed）；What's New/版本号/发布闸门待用户说「发」。
+- 验证：harness **10637/0**；`tests/v0950-e2e.py` **67/67**（8 区，封闭实例桥，I-21 含真实 PNG 水印资产）；回归 `desire-cli` 31/31、`promotion-calendar-reminders` 12/12；本地化 11168 键、格式 1404/0；conventions 2085 零违规、Sheet 185/185、routes inventory ok、targeted 414；Debug arm64 0 error/0 warning。
+- 注意：I-21 v2 通用四类仍用 v1 planner 总 300 上限（v2 总上限 380/水印 30）；图片资产路径已用真实 PNG 水印预设 E2E 跑通导出/导入/undo；打磨提交 `d8421fec` 补任务列表 id、恢复审批卡预览过期 UI、validate inputs、O-23 带引号 3D/表/CF/DV 断言；A-21 保留 fullAccess/已配置 allow 的旧语义，仅询问分支接预览/票据；F-22 失败副作用动作也会失效 ref（fail-closed）；What's New/版本号/发布闸门待用户说「发」。
 - 规划稿 `ROADMAP-0.9.50-PLAN.md` §14 有完整偏差与回退记录；未推送/未合 main/未发版。

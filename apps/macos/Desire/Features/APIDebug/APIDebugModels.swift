@@ -102,6 +102,7 @@ nonisolated struct APIDebugRequest: Identifiable, Codable, Equatable, Sendable {
     var apiKeyValue: String = ""
     var apiKeyLocation: APIDebugAPIKeyLocation = .header
     var timeoutSeconds: Double = 30
+    var assertions: [APIDebugAssertion] = []
 
     init() {}
 
@@ -110,6 +111,7 @@ nonisolated struct APIDebugRequest: Identifiable, Codable, Equatable, Sendable {
         case bodyMode, bodyText, formFields, authType
         case authToken, authUsername, authPassword
         case apiKeyName, apiKeyValue, apiKeyLocation, timeoutSeconds
+        case assertions
     }
 
     init(from decoder: Decoder) throws {
@@ -131,6 +133,7 @@ nonisolated struct APIDebugRequest: Identifiable, Codable, Equatable, Sendable {
         apiKeyValue = try c.decodeIfPresent(String.self, forKey: .apiKeyValue) ?? ""
         apiKeyLocation = try c.decodeIfPresent(APIDebugAPIKeyLocation.self, forKey: .apiKeyLocation) ?? .header
         timeoutSeconds = try c.decodeIfPresent(Double.self, forKey: .timeoutSeconds) ?? 30
+        assertions = try c.decodeIfPresent([APIDebugAssertion].self, forKey: .assertions) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -152,6 +155,7 @@ nonisolated struct APIDebugRequest: Identifiable, Codable, Equatable, Sendable {
         try c.encode(apiKeyValue, forKey: .apiKeyValue)
         try c.encode(apiKeyLocation, forKey: .apiKeyLocation)
         try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+        if !assertions.isEmpty { try c.encode(assertions, forKey: .assertions) }
     }
 }
 
@@ -160,15 +164,18 @@ nonisolated struct APIDebugSavedRequest: Identifiable, Codable, Equatable, Senda
     var name: String
     var request: APIDebugRequest
     var updatedAt: Date
+    var folder: String?
 
-    init(id: UUID = UUID(), name: String, request: APIDebugRequest, updatedAt: Date = Date()) {
+    init(id: UUID = UUID(), name: String, request: APIDebugRequest,
+         updatedAt: Date = Date(), folder: String? = nil) {
         self.id = id
         self.name = name
         self.request = request
         self.updatedAt = updatedAt
+        self.folder = folder
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, request, updatedAt }
+    private enum CodingKeys: String, CodingKey { case id, name, request, updatedAt, folder }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -176,6 +183,7 @@ nonisolated struct APIDebugSavedRequest: Identifiable, Codable, Equatable, Senda
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         request = try c.decodeIfPresent(APIDebugRequest.self, forKey: .request) ?? APIDebugRequest()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
+        folder = try c.decodeIfPresent(String.self, forKey: .folder)
     }
 }
 
@@ -246,6 +254,67 @@ nonisolated struct APIDebugResponse: Equatable, Sendable {
     var sizeBytes: Int
     var durationMs: Double
     var receivedAt: Date
+    var timing: APIDebugTiming?
+
+    init(statusCode: Int, statusText: String, headers: [APIDebugKeyValue],
+         bodyText: String, isBinary: Bool, truncated: Bool, sizeBytes: Int,
+         durationMs: Double, receivedAt: Date, timing: APIDebugTiming? = nil) {
+        self.statusCode = statusCode
+        self.statusText = statusText
+        self.headers = headers
+        self.bodyText = bodyText
+        self.isBinary = isBinary
+        self.truncated = truncated
+        self.sizeBytes = sizeBytes
+        self.durationMs = durationMs
+        self.receivedAt = receivedAt
+        self.timing = timing
+    }
+}
+
+nonisolated struct APIDebugTiming: Equatable, Sendable {
+    var totalMs: Double
+    var dnsMs: Double?
+    var connectMs: Double?
+    var tlsMs: Double?
+    var ttfbMs: Double?
+    var downloadMs: Double?
+
+    init(totalMs: Double, dnsMs: Double? = nil, connectMs: Double? = nil,
+         tlsMs: Double? = nil, ttfbMs: Double? = nil, downloadMs: Double? = nil) {
+        self.totalMs = totalMs
+        self.dnsMs = dnsMs
+        self.connectMs = connectMs
+        self.tlsMs = tlsMs
+        self.ttfbMs = ttfbMs
+        self.downloadMs = downloadMs
+    }
+}
+
+nonisolated struct APIDebugCookie: Identifiable, Equatable, Sendable {
+    var id: String
+    var name: String
+    var value: String
+    var domain: String?
+    var path: String?
+    var expires: String?
+    var httpOnly: Bool
+    var secure: Bool
+    var sameSite: String?
+
+    init(name: String, value: String, domain: String? = nil, path: String? = nil,
+         expires: String? = nil, httpOnly: Bool = false, secure: Bool = false,
+         sameSite: String? = nil) {
+        self.id = [name, domain ?? "", path ?? ""].joined(separator: "|")
+        self.name = name
+        self.value = value
+        self.domain = domain
+        self.path = path
+        self.expires = expires
+        self.httpOnly = httpOnly
+        self.secure = secure
+        self.sameSite = sameSite
+    }
 }
 
 nonisolated enum APIDebugStreamKind: String, Sendable {
@@ -276,4 +345,170 @@ nonisolated struct APIDebugSSEEvent: Equatable, Sendable {
 nonisolated struct APIDebugQueryPair: Equatable, Sendable {
     var name: String
     var value: String
+}
+
+
+nonisolated enum APIDebugAssertionTarget: String, Codable, CaseIterable, Identifiable, Sendable {
+    case statusCode
+    case durationMs
+    case header
+    case jsonPath
+    case bodyContains
+
+    var id: String { rawValue }
+}
+
+nonisolated enum APIDebugAssertionOperator: String, Codable, CaseIterable, Identifiable, Sendable {
+    case equals
+    case notEquals
+    case contains
+    case exists
+    case lessThan
+    case greaterThan
+
+    var id: String { rawValue }
+}
+
+nonisolated struct APIDebugAssertion: Identifiable, Codable, Equatable, Sendable {
+    var id: UUID
+    var enabled: Bool
+    var target: APIDebugAssertionTarget
+    var name: String
+    var comparison: APIDebugAssertionOperator
+    var expected: String
+
+    init(id: UUID = UUID(), enabled: Bool = true, target: APIDebugAssertionTarget = .statusCode,
+         name: String = "", comparison: APIDebugAssertionOperator = .equals, expected: String = "200") {
+        self.id = id
+        self.enabled = enabled
+        self.target = target
+        self.name = name
+        self.comparison = comparison
+        self.expected = expected
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, enabled, target, name, comparison, expected
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        target = try c.decodeIfPresent(APIDebugAssertionTarget.self, forKey: .target) ?? .statusCode
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        comparison = try c.decodeIfPresent(APIDebugAssertionOperator.self, forKey: .comparison) ?? .equals
+        expected = try c.decodeIfPresent(String.self, forKey: .expected) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(target, forKey: .target)
+        try c.encode(name, forKey: .name)
+        try c.encode(comparison, forKey: .comparison)
+        try c.encode(expected, forKey: .expected)
+    }
+}
+
+nonisolated struct APIDebugAssertionResult: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var assertion: APIDebugAssertion
+    var passed: Bool
+    var actual: String
+    var detail: String?
+
+    init(id: UUID = UUID(), assertion: APIDebugAssertion, passed: Bool,
+         actual: String, detail: String? = nil) {
+        self.id = id
+        self.assertion = assertion
+        self.passed = passed
+        self.actual = actual
+        self.detail = detail
+    }
+}
+
+nonisolated enum APIDebugBodyViewMode: String, CaseIterable, Identifiable, Sendable {
+    case pretty, raw, preview
+
+    var id: String { rawValue }
+}
+
+nonisolated enum APIDebugRequestSection: String, CaseIterable, Identifiable, Sendable {
+    case params, headers, body, auth, tests
+
+    var id: String { rawValue }
+}
+
+nonisolated enum APIDebugResponseSection: String, CaseIterable, Identifiable, Sendable {
+    case body, headers, cookies, timeline, tests
+
+    var id: String { rawValue }
+}
+
+nonisolated enum APIDebugCodeLanguage: String, CaseIterable, Identifiable, Sendable {
+    case curl, fetch, swift, python
+
+    var id: String { rawValue }
+}
+
+nonisolated struct APIDebugWorkspaceTab: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var request: APIDebugRequest
+    var savedID: UUID?
+    var baselineRequest: APIDebugRequest?
+    var response: APIDebugResponse?
+    var formattedResponseBody: String?
+    var streamItems: [APIDebugStreamItem]
+    var isStreaming: Bool
+    var streamConnected: Bool
+    var isSending: Bool
+    var errorMessage: String?
+    var requestSection: APIDebugRequestSection
+    var responseSection: APIDebugResponseSection
+    var bodyViewMode: APIDebugBodyViewMode
+    var createdAt: Date
+
+    init(id: UUID = UUID(), request: APIDebugRequest = APIDebugRequest(),
+         savedID: UUID? = nil, baselineRequest: APIDebugRequest? = nil,
+         createdAt: Date = Date()) {
+        self.id = id
+        self.request = request
+        self.savedID = savedID
+        self.baselineRequest = baselineRequest
+        self.response = nil
+        self.formattedResponseBody = nil
+        self.streamItems = []
+        self.isStreaming = false
+        self.streamConnected = false
+        self.isSending = false
+        self.errorMessage = nil
+        self.requestSection = request.protocolKind == .websocket ? .headers : .params
+        self.responseSection = .body
+        self.bodyViewMode = .pretty
+        self.createdAt = createdAt
+    }
+}
+
+nonisolated struct APIDebugJSONNode: Identifiable, Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case string(String)
+        case number(String)
+        case bool(Bool)
+        case null
+        case object([APIDebugJSONNode])
+        case array([APIDebugJSONNode])
+    }
+
+    var id: String
+    var key: String
+    var kind: Kind
+
+    var children: [APIDebugJSONNode]? {
+        switch kind {
+        case .object(let items), .array(let items): return items
+        default: return nil
+        }
+    }
 }

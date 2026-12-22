@@ -47,11 +47,13 @@ enum APIDebugNetworkService {
         defer { urlSession.finishTasksAndInvalidate() }
         let request = makeRequest(prepared)
         let start = Date()
-        let (file, response) = try await urlSession.download(for: request)
+        let metrics = APIDebugNetworkMetricsCollector()
+        let (file, response) = try await urlSession.download(for: request, delegate: metrics)
         defer { try? FileManager.default.removeItem(at: file) }
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Failure.nonHTTP }
         let duration = max(0, Date().timeIntervalSince(start) * 1000)
+        let timing = metrics.timing()
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         let bytes = Int(clamping: try handle.seekToEnd())
@@ -75,7 +77,8 @@ enum APIDebugNetworkService {
             truncated: bytes > APIDebugCore.maxResponseBytes,
             sizeBytes: bytes,
             durationMs: duration,
-            receivedAt: Date())
+            receivedAt: Date(),
+            timing: timing)
     }
 
     static func streamSSE(_ prepared: APIDebugPreparedRequest,

@@ -308,14 +308,188 @@ func testAPIDebugCore() {
     } else {
         check("API 模型：旧/缺键 JSON 解码默认值", false)
     }
-    let saved = APIDebugSavedRequest(name: "Saved", request: req)
+    let saved = APIDebugSavedRequest(name: "Saved", request: req, folder: "Payments")
     if let data = try? JSONEncoder().encode(saved),
        let round = try? JSONDecoder().decode(APIDebugSavedRequest.self, from: data) {
         check("API 模型：保存请求/环境 roundtrip",
-              round == saved
+              round == saved && round.folder == "Payments"
                 && (try? JSONDecoder().decode(APIDebugHistoryEntry.self, from: Data("{}".utf8)))?.request.method == .get,
               "\(round)")
     } else {
         check("API 模型：保存请求/环境 roundtrip", false)
     }
+
+    // Query parameter sync
+    let queryURL = "https://api.example.com/items?limit=2&q=hello+world&flag=#frag"
+    let pairs = APIDebugInspectCore.queryPairs(from: queryURL)
+    check("API 查询参数：解析查询串/加号/空值/片段",
+          pairs.count == 3 && pairs[0].name == "limit" && pairs[0].value == "2"
+            && pairs[1].value == "hello world" && pairs[2].name == "flag" && pairs[2].value.isEmpty,
+          "\(pairs)")
+    let updated = APIDebugInspectCore.updatingQuery(in: queryURL, index: 1, value: "a&b c")
+    let reparsed = APIDebugInspectCore.queryPairs(from: updated)
+    check("API 查询参数：更新值并编码保留片段",
+          reparsed[1].value == "a&b c" && updated.contains("#frag")
+            && updated.contains("q=a%26b%20c"), updated)
+    let added = APIDebugInspectCore.setQueryPairs(in: "https://api.example.com/items",
+                                                  pairs: [APIDebugQueryPair(name: "x", value: "1")])
+    let removed = APIDebugInspectCore.removingQuery(in: queryURL, index: 0)
+    check("API 查询参数：新增/删除与 URL 同步",
+          added == "https://api.example.com/items?x=1"
+            && APIDebugInspectCore.queryPairs(from: removed).map(\.name) == ["q", "flag"],
+          "\(added) \(removed)")
+
+    // Cookies
+    let cookieHeaders = [
+        APIDebugKeyValue(name: "Set-Cookie", value: "sid=abc; Path=/; Domain=example.com; HttpOnly; Secure; SameSite=Lax"),
+        APIDebugKeyValue(name: "Set-Cookie", value: "__cf=xyz; Expires=Tue, 23 Dec 2026 00:14:22 GMT; Path=/; HttpOnly"),
+        APIDebugKeyValue(name: "Content-Type", value: "application/json"),
+    ]
+    let cookies = APIDebugInspectCore.parseSetCookies(cookieHeaders)
+    check("API Cookie：解析多个 Set-Cookie 与属性",
+          cookies.count == 2 && cookies[0].name == "sid" && cookies[0].value == "abc"
+            && cookies[0].domain == "example.com" && cookies[0].httpOnly && cookies[0].secure
+            && cookies[0].sameSite == "Lax"
+            && cookies[1].name == "__cf" && cookies[1].expires?.contains("GMT") == true,
+          "\(cookies)")
+    let foldedCookies = APIDebugInspectCore.parseSetCookies([
+        APIDebugKeyValue(name: "set-cookie",
+                         value: "a=1; Path=/, b=2; Expires=Tue, 23 Dec 2026 00:14:22 GMT; Secure; SameSite=Strict")
+    ])
+    check("API Cookie：折叠头逗号与 Expires 日期区分",
+          foldedCookies.count == 2 && foldedCookies[0].name == "a"
+            && foldedCookies[1].name == "b" && foldedCookies[1].secure
+            && foldedCookies[1].expires?.contains("23 Dec 2026") == true,
+          "\(foldedCookies)")
+
+    // Declarative assertions
+    let assertResponse = APIDebugResponse(
+        statusCode: 201, statusText: "Created",
+        headers: [
+            APIDebugKeyValue(name: "Content-Type", value: "application/json; charset=utf-8"),
+            APIDebugKeyValue(name: "X-Trace", value: "abc-123"),
+        ],
+        bodyText: "{\"status\":\"succeeded\",\"amount\":12900,\"nested\":{\"ok\":true},\"items\":[{\"id\":\"a\"},{\"id\":\"b\"}]}",
+        isBinary: false, truncated: false, sizeBytes: 94, durationMs: 184,
+        receivedAt: Date())
+    let assertions: [APIDebugAssertion] = [
+        APIDebugAssertion(target: .statusCode, comparison: .equals, expected: "201"),
+        APIDebugAssertion(target: .durationMs, comparison: .lessThan, expected: "800"),
+        APIDebugAssertion(target: .header, name: "content-type", comparison: .contains, expected: "json"),
+        APIDebugAssertion(target: .jsonPath, name: "$.status", comparison: .equals, expected: "\"succeeded\""),
+        APIDebugAssertion(target: .jsonPath, name: "$.items[1].id", comparison: .equals, expected: "b"),
+        APIDebugAssertion(target: .jsonPath, name: "$.nested.ok", comparison: .exists, expected: ""),
+        APIDebugAssertion(target: .bodyContains, comparison: .contains, expected: "\"amount\":12900"),
+        APIDebugAssertion(target: .statusCode, comparison: .equals, expected: "404"),
+        APIDebugAssertion(target: .jsonPath, name: "$.missing", comparison: .exists, expected: ""),
+        APIDebugAssertion(enabled: false, target: .statusCode, comparison: .equals, expected: "500"),
+    ]
+    let results = APIDebugInspectCore.evaluate(assertions: assertions, response: assertResponse)
+    let passFlags = results.map(\.passed)
+    check("API 断言：状态/耗时/头/JSONPath/正文/失败与禁用过滤",
+          results.count == 9
+            && passFlags == [true, true, true, true, true, true, true, false, false]
+            && results[2].actual == "application/json; charset=utf-8"
+            && results[3].actual == "succeeded"
+            && results[8].actual == "Not found",
+          "\(results.map { "\($0.passed):\($0.actual)" })")
+    if let jsonRoot = try? JSONSerialization.jsonObject(with: Data(assertResponse.bodyText.utf8)) {
+        let missing = APIDebugInspectCore.jsonPathValue("$.items[5].id", in: jsonRoot)
+        let quoted = APIDebugInspectCore.jsonPathValue("$['nested'].ok", in: jsonRoot)
+        check("API JSONPath：越界与带引号键",
+              missing == nil && (quoted as? NSNumber)?.boolValue == true, "\(String(describing: quoted))")
+    } else {
+        check("API JSONPath：越界与带引号键", false)
+    }
+    check("API JSONPath：语法非法返回 nil",
+          APIDebugInspectCore.parseJSONPath("") == nil
+            && APIDebugInspectCore.parseJSONPath("$.a[bad]") == nil
+            && APIDebugInspectCore.parseJSONPath("$.a..b") == nil)
+
+    // Code snippets
+    let snippetEnv = APIDebugEnvironment(name: "Test", variables: [
+        APIDebugKeyValue(name: "baseUrl", value: "https://api.example.com"),
+        APIDebugKeyValue(name: "tenantId", value: "t1"),
+        APIDebugKeyValue(name: "token", value: "tok"),
+        APIDebugKeyValue(name: "amount", value: "100"),
+    ])
+    var snippetRequest = APIDebugRequest()
+    snippetRequest.method = .post
+    snippetRequest.url = "{{baseUrl}}/v1/payments"
+    snippetRequest.headers = [
+        APIDebugKeyValue(name: "Content-Type", value: "application/json"),
+        APIDebugKeyValue(name: "X-Tenant-ID", value: "{{tenantId}}"),
+    ]
+    snippetRequest.bodyMode = .json
+    snippetRequest.bodyText = "{\"amount\":{{amount}}}"
+    snippetRequest.authType = .bearer
+    snippetRequest.authToken = "{{token}}"
+    let curlSnippet = APIDebugInspectCore.codeSnippet(.curl, request: snippetRequest, environment: snippetEnv)
+    let fetchSnippet = APIDebugInspectCore.codeSnippet(.fetch, request: snippetRequest, environment: snippetEnv)
+    let swiftSnippet = APIDebugInspectCore.codeSnippet(.swift, request: snippetRequest, environment: snippetEnv)
+    let pythonSnippet = APIDebugInspectCore.codeSnippet(.python, request: snippetRequest, environment: snippetEnv)
+    check("API 代码片段：cURL 解析环境值/头/auth/正文",
+          curlSnippet.contains("https://api.example.com/v1/payments")
+            && curlSnippet.contains("X-Tenant-ID: t1")
+            && curlSnippet.contains("Authorization: Bearer tok")
+            && curlSnippet.contains("\"amount\":100"), curlSnippet)
+    check("API 代码片段：fetch/Swift/Python 包含 URL/头/auth/正文",
+          fetchSnippet.contains("fetch(\"https://api.example.com/v1/payments\"")
+            && fetchSnippet.contains("\"X-Tenant-ID\": \"t1\"")
+            && fetchSnippet.contains("Bearer tok")
+            && fetchSnippet.contains("body: \"{\\\"amount\\\":100}\"")
+            && swiftSnippet.contains("URLRequest(url: URL(string: \"https://api.example.com/v1/payments\")!)")
+            && swiftSnippet.contains("forHTTPHeaderField: \"X-Tenant-ID\"")
+            && pythonSnippet.contains("requests.request")
+            && pythonSnippet.contains("\"Authorization\": \"Bearer tok\""),
+          "\(fetchSnippet) \(swiftSnippet) \(pythonSnippet)")
+    var wsSnippetRequest = APIDebugRequest()
+    wsSnippetRequest.protocolKind = .websocket
+    wsSnippetRequest.url = "{{baseUrl}}/events"
+    let wsCurlSnippet = APIDebugInspectCore.codeSnippet(.curl, request: wsSnippetRequest,
+                                                       environment: snippetEnv)
+    let rawSnippet = APIDebugInspectCore.codeSnippet(.curl, request: snippetRequest, environment: nil)
+    check("API 代码片段：WebSocket 与缺失变量保留占位符",
+          wsCurlSnippet.hasPrefix("websocat ") && wsCurlSnippet.contains("https://api.example.com/events")
+            && rawSnippet.contains("{{baseUrl}}"), "\(wsCurlSnippet) \(rawSnippet)")
+
+    // JSON preview tree
+    let treeText = "{\"a\":1,\"b\":[true,null,\"x\"],\"c\":{\"d\":2.5}}"
+    let tree = APIDebugInspectCore.jsonTree(treeText)
+    let treeChildren: [APIDebugJSONNode]
+    if case .object(let items) = tree?.kind { treeChildren = items } else { treeChildren = [] }
+    let bChildren: [APIDebugJSONNode]
+    if treeChildren.count > 1, case .array(let items) = treeChildren[1].kind { bChildren = items } else { bChildren = [] }
+    check("API JSON 预览：对象/数组/布尔/数字/字符串/空值",
+          treeChildren.map(\.key) == ["a", "b", "c"]
+            && treeChildren[0].kind == .number("1")
+            && bChildren.count == 3 && bChildren[0].kind == .bool(true)
+            && bChildren[1].kind == .null && bChildren[2].kind == .string("x"),
+          "\(treeChildren)")
+    check("API JSON 预览：非法 JSON 返回 nil",
+          APIDebugInspectCore.jsonTree("not-json") == nil
+            && APIDebugInspectCore.jsonTree("") == nil)
+    let cappedTree = APIDebugInspectCore.jsonTree("{\"a\":[1,2,3,4,5]}", maxNodes: 2)
+    check("API JSON 预览：节点上限截断不清空", cappedTree != nil, "\(String(describing: cappedTree))")
+
+    // New persisted fields stay optional for old data.
+    var stored = APIDebugRequest()
+    stored.assertions = [APIDebugAssertion(target: .jsonPath, name: "$.ok", expected: "true")]
+    if let storedData = try? JSONEncoder().encode(stored),
+       let storedRound = try? JSONDecoder().decode(APIDebugRequest.self, from: storedData) {
+        check("API 模型：断言随请求 roundtrip 且旧 JSON 默认为空",
+              storedRound.assertions.count == 1 && storedRound.assertions[0].name == "$.ok"
+                && (try? JSONDecoder().decode(APIDebugRequest.self, from: minimal))?.assertions.isEmpty == true,
+              "\(storedRound.assertions)")
+    } else {
+        check("API 模型：断言随请求 roundtrip 且旧 JSON 默认为空", false)
+    }
+    let timedResponse = APIDebugResponse(
+        statusCode: 200, statusText: "OK", headers: [], bodyText: "{}", isBinary: false,
+        truncated: false, sizeBytes: 2, durationMs: 14, receivedAt: Date(),
+        timing: APIDebugTiming(totalMs: 14, dnsMs: 1, connectMs: 2, tlsMs: 3,
+                               ttfbMs: 6, downloadMs: 2))
+    check("API 模型：响应耗时细分可选字段",
+          timedResponse.timing?.totalMs == 14 && timedResponse.timing?.ttfbMs == 6
+            && response.timing == nil, "\(String(describing: timedResponse.timing))")
 }

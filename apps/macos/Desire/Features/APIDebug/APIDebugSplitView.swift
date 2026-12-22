@@ -8,14 +8,15 @@ struct APIDebugSplitView: NSViewRepresentable {
     let showAI: Bool
     let onNew: () -> Void
     let onImportCurl: () -> Void
+    let onManageEnvironments: () -> Void
     @Environment(\.appAccent) private var appAccent: Color
 
     static let sidebarKey = "apiDebug.sidebarWidth"
     static let aiKey = "apiDebug.aiWidth"
-    static let minSidebar: CGFloat = 176
+    static let minSidebar: CGFloat = 208
     static let maxSidebar: CGFloat = 360
-    static let minWorkspace: CGFloat = 360
-    static let minAI: CGFloat = 228
+    static let minWorkspace: CGFloat = 420
+    static let minAI: CGFloat = 248
     static let maxAI: CGFloat = 440
 
     private static func storedWidth(_ key: String, fallback: CGFloat,
@@ -33,10 +34,11 @@ struct APIDebugSplitView: NSViewRepresentable {
         split.dividerStyle = .thin
         split.delegate = context.coordinator
         split.initialSidebarWidth = Self.storedWidth(
-            Self.sidebarKey, fallback: 224, min: Self.minSidebar, max: Self.maxSidebar)
+            Self.sidebarKey, fallback: 238, min: Self.minSidebar, max: Self.maxSidebar)
         let sidebar = NSHostingView(rootView: ToolboxAccented(
             color: appAccent,
-            content: APIDebugSidebarView(store: store, onNew: onNew, onImportCurl: onImportCurl)))
+            content: APIDebugSidebarView(store: store, onNew: onNew, onImportCurl: onImportCurl,
+                                        onManageEnvironments: onManageEnvironments)))
         let workspace = NSHostingView(rootView: ToolboxAccented(
             color: appAccent, content: APIDebugWorkspaceView(store: store)))
         let ai = NSHostingView(rootView: ToolboxAccented(
@@ -68,7 +70,8 @@ struct APIDebugSplitView: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.sidebarHost?.rootView = ToolboxAccented(
             color: appAccent,
-            content: APIDebugSidebarView(store: store, onNew: onNew, onImportCurl: onImportCurl))
+            content: APIDebugSidebarView(store: store, onNew: onNew, onImportCurl: onImportCurl,
+                                        onManageEnvironments: onManageEnvironments))
         coordinator.workspaceHost?.rootView = ToolboxAccented(
             color: appAccent, content: APIDebugWorkspaceView(store: store))
         coordinator.aiHost?.rootView = ToolboxAccented(
@@ -90,7 +93,7 @@ struct APIDebugSplitView: NSViewRepresentable {
     }
 
     private static func storedAIWidth() -> CGFloat {
-        storedWidth(aiKey, fallback: 286, min: minAI, max: maxAI)
+        storedWidth(aiKey, fallback: 296, min: minAI, max: maxAI)
     }
 
     @MainActor

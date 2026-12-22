@@ -1,10 +1,10 @@
 import Combine
 import Foundation
 
-/// API Debugger state + business logic (v0.9.44). A small Postman-like local
-/// workspace: collections, history, environments, HTTP/SSE/WebSocket sessions
-/// and AI helpers. Everything is local-only; no sync domain or external calls
-/// until the user explicitly sends a request.
+/// API Debugger state + business logic. Multi-tab local API workbench:
+/// per-tab drafts/responses/streams, collections/history/environments and AI
+/// helpers. Everything is local-only; no sync domain or external calls until
+/// the user explicitly sends a request.
 @MainActor
 final class APIDebugStore: ObservableObject {
     static let shared = APIDebugStore()
@@ -16,69 +16,79 @@ final class APIDebugStore: ObservableObject {
     static let maxSaved = 200
     static let maxHistory = 100
     static let maxEnvironments = 30
+    static let maxTabs = 12
     static let maxHistoryBodyBytes = 64 * 1024
 
-    @Published var request = APIDebugRequest() {
-        didSet {
-            // Stop the old protocol synchronously. A View.onChange callback can
-            // arrive after a new connection has already started and cancel it.
-            if oldValue.protocolKind != request.protocolKind { stopActive() }
-        }
-    }
-    @Published private(set) var response: APIDebugResponse? {
-        didSet { scheduleResponseFormatting() }
-    }
-    @Published private(set) var formattedResponseBody: String?
-    @Published private(set) var streamItems: [APIDebugStreamItem] = []
-    @Published private(set) var isStreaming = false
-    @Published private(set) var streamConnected = false
-    @Published private(set) var isSending = false
-    @Published var errorMessage: String?
+    @Published private(set) var tabs: [APIDebugWorkspaceTab] = []
+    @Published private(set) var activeTabID: UUID = UUID()
     @Published private(set) var savedRequests: [APIDebugSavedRequest] = []
     @Published private(set) var history: [APIDebugHistoryEntry] = []
     @Published private(set) var environments: [APIDebugEnvironment] = []
     @Published var activeEnvironmentID: UUID?
-    @Published var selectedSavedID: UUID?
     @Published var aiPrompt = ""
     @Published private(set) var aiOutput = ""
     @Published private(set) var aiBusy = false
     @Published var aiError: String?
 
-    private var requestTask: Task<APIDebugResponse?, Never>?
-    private var httpGeneration = UUID()
-    private var streamTask: Task<Void, Never>?
-    private var wsClient: APIDebugWebSocketClient?
-    private var streamGeneration = UUID()
+    private var httpTasks: [UUID: Task<APIDebugResponse?, Never>] = [:]
+    private var httpGenerations: [UUID: UUID] = [:]
+    private var streamTasks: [UUID: Task<Void, Never>] = [:]
+    private var streamGenerations: [UUID: UUID] = [:]
+    private var wsClients: [UUID: APIDebugWebSocketClient] = [:]
+    private var responseFormatTasks: [UUID: Task<Void, Never>] = [:]
+    private var responseFormatGenerations: [UUID: UUID] = [:]
     private var aiTask: Task<Void, Never>?
-    private var responseFormatTask: Task<Void, Never>?
-    private var responseFormatGeneration = UUID()
-
-    private func scheduleResponseFormatting() {
-        responseFormatTask?.cancel()
-        responseFormatTask = nil
-        formattedResponseBody = nil
-        responseFormatGeneration = UUID()
-        guard let response, !response.isBinary, !response.truncated else { return }
-        let generation = responseFormatGeneration
-        let text = response.bodyText
-        let worker = Task.detached(priority: .utility) {
-            guard !Task.isCancelled else { return String?.none }
-            return APIDebugCore.prettyJSON(text)
-        }
-        responseFormatTask = Task { @MainActor [weak self] in
-            let pretty = await withTaskCancellationHandler {
-                await worker.value
-            } onCancel: {
-                worker.cancel()
-            }
-            guard !Task.isCancelled, let self, self.responseFormatGeneration == generation else { return }
-            self.formattedResponseBody = pretty
-            self.responseFormatTask = nil
-        }
-    }
 
     private init() {
         load()
+    }
+
+    // MARK: - Active tab facade (bridge & existing call sites)
+
+    private var activeIndex: Int {
+        tabs.firstIndex(where: { $0.id == activeTabID }) ?? tabs.startIndex
+    }
+
+    var activeTab: APIDebugWorkspaceTab {
+        tabs[activeIndex]
+    }
+
+    var request: APIDebugRequest {
+        get { activeTab.request }
+        set { replaceRequest(newValue, clearSaved: false) }
+    }
+
+    var response: APIDebugResponse? { activeTab.response }
+    var formattedResponseBody: String? { activeTab.formattedResponseBody }
+    var streamItems: [APIDebugStreamItem] { activeTab.streamItems }
+    var isStreaming: Bool { activeTab.isStreaming }
+    var streamConnected: Bool { activeTab.streamConnected }
+    var isSending: Bool { activeTab.isSending }
+
+    var errorMessage: String? {
+        get { activeTab.errorMessage }
+        set { mutateTab(id: activeTabID) { $0.errorMessage = newValue } }
+    }
+
+    var selectedSavedID: UUID? {
+        get { activeTab.savedID }
+        set { mutateTab(id: activeTabID) { $0.savedID = newValue } }
+    }
+
+    var activeEnvironment: APIDebugEnvironment? {
+        guard let activeEnvironmentID else { return nil }
+        return environments.first { $0.id == activeEnvironmentID }
+    }
+
+    private func mutateTab(id: UUID, _ body: (inout APIDebugWorkspaceTab) -> Void) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        var copy = tabs
+        body(&copy[index])
+        tabs = copy
+    }
+
+    private func mutateActiveTab(_ body: (inout APIDebugWorkspaceTab) -> Void) {
+        mutateTab(id: activeTabID, body)
     }
 
     // MARK: - Persistence
@@ -108,6 +118,9 @@ final class APIDebugStore: ObservableObject {
            let id = UUID(uuidString: raw), environments.contains(where: { $0.id == id }) {
             activeEnvironmentID = id
         }
+        let initial = APIDebugWorkspaceTab()
+        tabs = [initial]
+        activeTabID = initial.id
     }
 
     private func persistSaved() {
@@ -136,73 +149,224 @@ final class APIDebugStore: ObservableObject {
         }
     }
 
-    var activeEnvironment: APIDebugEnvironment? {
-        guard let activeEnvironmentID else { return nil }
-        return environments.first { $0.id == activeEnvironmentID }
-    }
-
     func setActiveEnvironment(_ id: UUID?) {
         activeEnvironmentID = id
         persistActiveEnvironment()
     }
 
-    // MARK: - Draft / collections
+    func isDirty(_ tabID: UUID) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == tabID }) else { return false }
+        if tab.savedID == nil { return !isPristine(tab) }
+        guard let baseline = tab.baselineRequest else { return true }
+        return tab.request != baseline
+    }
+
+    // MARK: - Tabs / drafts
+
+    private func defaultSection(for request: APIDebugRequest) -> APIDebugRequestSection {
+        if request.protocolKind == .websocket { return .headers }
+        if request.bodyMode != .none { return .body }
+        if !APIDebugInspectCore.queryPairs(from: request.url).isEmpty { return .params }
+        return .headers
+    }
+
+    private func isPristine(_ tab: APIDebugWorkspaceTab) -> Bool {
+        tab.request == APIDebugRequest() && tab.response == nil && tab.streamItems.isEmpty
+            && tab.savedID == nil && tab.errorMessage == nil
+    }
 
     func newRequest() {
-        stopActive()
-        request = APIDebugRequest()
-        selectedSavedID = nil
-        response = nil
-        streamItems = []
-        errorMessage = nil
-        aiError = nil
+        if isPristine(activeTab), activeTab.savedID == nil {
+            stopTransport(for: activeTabID, appendClosed: false)
+            mutateActiveTab { tab in
+                let blank = APIDebugRequest()
+                tab.request = blank
+                tab.baselineRequest = nil
+                tab.response = nil
+                tab.formattedResponseBody = nil
+                tab.streamItems = []
+                tab.errorMessage = nil
+                tab.requestSection = .params
+            }
+            return
+        }
+        if tabs.count >= Self.maxTabs {
+            if let index = tabs.firstIndex(where: { $0.id != activeTabID && $0.savedID == nil && !$0.isSending && !$0.isStreaming }) {
+                stopTransport(for: tabs[index].id, appendClosed: false)
+                tabs.remove(at: index)
+            } else if let index = tabs.firstIndex(where: { $0.id != activeTabID }) {
+                stopTransport(for: tabs[index].id, appendClosed: false)
+                tabs.remove(at: index)
+            }
+        }
+        let tab = APIDebugWorkspaceTab()
+        tabs.append(tab)
+        activeTabID = tab.id
+    }
+
+    func selectTab(_ id: UUID) {
+        guard tabs.contains(where: { $0.id == id }) else { return }
+        activeTabID = id
+    }
+
+    func closeTab(_ id: UUID) {
+        guard tabs.count > 1, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        stopTransport(for: id, appendClosed: false)
+        tabs.remove(at: index)
+        if activeTabID == id {
+            activeTabID = tabs[min(index, tabs.count - 1)].id
+        }
     }
 
     func replaceRequest(_ new: APIDebugRequest, clearSaved: Bool = true) {
-        stopActive()
-        request = new
-        if clearSaved { selectedSavedID = nil }
-        response = nil
-        streamItems = []
-        errorMessage = nil
+        let id = activeTabID
+        stopTransport(for: id, appendClosed: false)
+        cancelResponseFormatting(for: id)
+        mutateTab(id: id) { tab in
+            tab.request = new
+            if clearSaved {
+                tab.savedID = nil
+                tab.baselineRequest = nil
+            }
+            tab.response = nil
+            tab.formattedResponseBody = nil
+            tab.streamItems = []
+            tab.errorMessage = nil
+            tab.requestSection = self.defaultSection(for: new)
+        }
         aiError = nil
     }
 
+    /// Apply an edit to the active tab's request. Changing protocol stops the
+    /// active transport synchronously (same guard as the previous store).
+    func mutateActiveRequest(_ transform: (inout APIDebugRequest) -> Void) {
+        let id = activeTabID
+        let oldProtocol = activeTab.request.protocolKind
+        var updated = activeTab.request
+        transform(&updated)
+        if oldProtocol != updated.protocolKind {
+            stopTransport(for: id, appendClosed: false)
+        }
+        mutateTab(id: id) { tab in
+            tab.request = updated
+            if oldProtocol != updated.protocolKind {
+                if updated.protocolKind == .websocket {
+                    tab.requestSection = .headers
+                } else if tab.requestSection == .body && updated.protocolKind == .websocket {
+                    tab.requestSection = .params
+                }
+            }
+        }
+    }
+
+    func setRequestSection(_ section: APIDebugRequestSection) {
+        mutateActiveTab { $0.requestSection = section }
+    }
+
+    func setResponseSection(_ section: APIDebugResponseSection) {
+        mutateActiveTab { $0.responseSection = section }
+    }
+
+    func setBodyViewMode(_ mode: APIDebugBodyViewMode) {
+        mutateActiveTab { $0.bodyViewMode = mode }
+    }
+
     @discardableResult
-    func saveCurrent(name: String? = nil) -> APIDebugSavedRequest {
+    func saveCurrent(name: String? = nil, folder: String? = nil,
+                     replaceFolder: Bool = false) -> APIDebugSavedRequest {
         let trimmed = (name ?? request.name).trimmingCharacters(in: .whitespacesAndNewlines)
         let finalName = trimmed.isEmpty ? String(localized: "Untitled Request") : trimmed
-        request.name = finalName
+        let normalizedFolder: String? = {
+            guard let folder else { return nil }
+            let value = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : value
+        }()
+        var requestCopy = activeTab.request
+        requestCopy.name = finalName
         let now = Date()
-        if let selectedSavedID,
-           let index = savedRequests.firstIndex(where: { $0.id == selectedSavedID }) {
+        let existingID = activeTab.savedID
+        let entry: APIDebugSavedRequest
+        if let existingID, let index = savedRequests.firstIndex(where: { $0.id == existingID }) {
+            let mergedFolder = replaceFolder ? normalizedFolder : (normalizedFolder ?? savedRequests[index].folder)
             savedRequests[index].name = finalName
-            savedRequests[index].request = request
+            savedRequests[index].request = requestCopy
             savedRequests[index].updatedAt = now
-            persistSaved()
-            return savedRequests[index]
+            savedRequests[index].folder = mergedFolder
+            entry = savedRequests[index]
+        } else {
+            let created = APIDebugSavedRequest(name: finalName, request: requestCopy,
+                                               updatedAt: now, folder: normalizedFolder)
+            savedRequests.insert(created, at: 0)
+            if savedRequests.count > Self.maxSaved {
+                savedRequests = Array(savedRequests.prefix(Self.maxSaved))
+            }
+            entry = created
         }
-        let entry = APIDebugSavedRequest(name: finalName, request: request, updatedAt: now)
-        savedRequests.insert(entry, at: 0)
-        if savedRequests.count > Self.maxSaved { savedRequests = Array(savedRequests.prefix(Self.maxSaved)) }
-        selectedSavedID = entry.id
+        mutateTab(id: activeTabID) { tab in
+            tab.request.name = finalName
+            tab.savedID = entry.id
+            tab.baselineRequest = requestCopy
+        }
         persistSaved()
         return entry
     }
 
+    /// Open a saved request in a tab (reuse an existing matching tab first).
     func loadSaved(_ entry: APIDebugSavedRequest) {
-        stopActive()
-        request = entry.request
-        selectedSavedID = entry.id
-        response = nil
-        streamItems = []
-        errorMessage = nil
-        aiError = nil
+        if let existing = tabs.first(where: { $0.savedID == entry.id }) {
+            if isPristine(existing) && existing.id != activeTabID {
+                stopTransport(for: existing.id, appendClosed: false)
+                mutateTab(id: existing.id) { tab in
+                    tab.request = entry.request
+                    tab.savedID = entry.id
+                    tab.baselineRequest = entry.request
+                    tab.response = nil
+                    tab.formattedResponseBody = nil
+                    tab.streamItems = []
+                    tab.errorMessage = nil
+                    tab.requestSection = self.defaultSection(for: entry.request)
+                }
+            }
+            activeTabID = existing.id
+            return
+        }
+        let destinationID: UUID
+        if isPristine(activeTab) {
+            destinationID = activeTabID
+        } else {
+            if tabs.count >= Self.maxTabs {
+                if let index = tabs.firstIndex(where: { $0.id != activeTabID && $0.savedID == nil && !$0.isSending && !$0.isStreaming }) {
+                    stopTransport(for: tabs[index].id, appendClosed: false)
+                    tabs.remove(at: index)
+                }
+            }
+            let new = APIDebugWorkspaceTab()
+            tabs.append(new)
+            destinationID = new.id
+        }
+        stopTransport(for: destinationID, appendClosed: false)
+        cancelResponseFormatting(for: destinationID)
+        mutateTab(id: destinationID) { tab in
+            tab.request = entry.request
+            tab.savedID = entry.id
+            tab.baselineRequest = entry.request
+            tab.response = nil
+            tab.formattedResponseBody = nil
+            tab.streamItems = []
+            tab.errorMessage = nil
+            tab.requestSection = self.defaultSection(for: entry.request)
+        }
+        activeTabID = destinationID
     }
 
     func deleteSaved(_ id: UUID) {
         savedRequests.removeAll { $0.id == id }
-        if selectedSavedID == id { selectedSavedID = nil }
+        var copy = tabs
+        for index in copy.indices where copy[index].savedID == id {
+            copy[index].savedID = nil
+            copy[index].baselineRequest = nil
+        }
+        tabs = copy
         persistSaved()
     }
 
@@ -222,39 +386,110 @@ final class APIDebugStore: ObservableObject {
             errorMessage = String(localized: "The body is not valid JSON.")
             return
         }
-        request.bodyText = pretty
+        mutateActiveRequest { $0.bodyText = pretty }
         errorMessage = nil
     }
 
     // MARK: - Key/value editing
 
-    func addHeader() { request.headers.append(APIDebugKeyValue()) }
-    func removeHeader(_ id: UUID) { request.headers.removeAll { $0.id == id } }
+    func addHeader() { mutateActiveRequest { $0.headers.append(APIDebugKeyValue()) } }
+    func removeHeader(_ id: UUID) { mutateActiveRequest { $0.headers.removeAll { $0.id == id } } }
     func setHeader(id: UUID, name: String? = nil, value: String? = nil, enabled: Bool? = nil) {
-        guard let index = request.headers.firstIndex(where: { $0.id == id }) else { return }
-        if let name { request.headers[index].name = name }
-        if let value { request.headers[index].value = value }
-        if let enabled { request.headers[index].enabled = enabled }
+        mutateActiveRequest { request in
+            guard let index = request.headers.firstIndex(where: { $0.id == id }) else { return }
+            if let name { request.headers[index].name = name }
+            if let value { request.headers[index].value = value }
+            if let enabled { request.headers[index].enabled = enabled }
+        }
     }
 
-    func addFormField() { request.formFields.append(APIDebugKeyValue()) }
-    func removeFormField(_ id: UUID) { request.formFields.removeAll { $0.id == id } }
+    func addFormField() { mutateActiveRequest { $0.formFields.append(APIDebugKeyValue()) } }
+    func removeFormField(_ id: UUID) { mutateActiveRequest { $0.formFields.removeAll { $0.id == id } } }
     func setFormField(id: UUID, name: String? = nil, value: String? = nil, enabled: Bool? = nil) {
-        guard let index = request.formFields.firstIndex(where: { $0.id == id }) else { return }
-        if let name { request.formFields[index].name = name }
-        if let value { request.formFields[index].value = value }
-        if let enabled { request.formFields[index].enabled = enabled }
+        mutateActiveRequest { request in
+            guard let index = request.formFields.firstIndex(where: { $0.id == id }) else { return }
+            if let name { request.formFields[index].name = name }
+            if let value { request.formFields[index].value = value }
+            if let enabled { request.formFields[index].enabled = enabled }
+        }
     }
 
-    // MARK: - HTTP / SSE / WebSocket
+    func addAssertion() {
+        mutateActiveRequest { request in
+            request.assertions.append(APIDebugAssertion(expected: "200"))
+        }
+    }
 
-    private func prepareActive() -> APIDebugPreparedRequest? {
-        switch APIDebugCore.prepare(request, environment: activeEnvironment) {
+    func removeAssertion(_ id: UUID) {
+        mutateActiveRequest { $0.assertions.removeAll { $0.id == id } }
+    }
+
+    func updateAssertion(_ id: UUID, _ transform: (inout APIDebugAssertion) -> Void) {
+        mutateActiveRequest { request in
+            guard let index = request.assertions.firstIndex(where: { $0.id == id }) else { return }
+            transform(&request.assertions[index])
+        }
+    }
+
+    // MARK: - Transport lifecycle
+
+    private func prepareActive(for tabID: UUID) -> APIDebugPreparedRequest? {
+        guard let tab = tabs.first(where: { $0.id == tabID }) else { return nil }
+        switch APIDebugCore.prepare(tab.request, environment: activeEnvironment) {
         case .success(let prepared):
             return prepared
         case .failure(let failure):
-            errorMessage = failure.message
+            mutateTab(id: tabID) { $0.errorMessage = failure.message }
             return nil
+        }
+    }
+
+    private func cancelResponseFormatting(for tabID: UUID) {
+        responseFormatTasks[tabID]?.cancel()
+        responseFormatTasks[tabID] = nil
+        responseFormatGenerations[tabID] = UUID()
+    }
+
+    private func scheduleResponseFormatting(for tabID: UUID, response: APIDebugResponse?) {
+        cancelResponseFormatting(for: tabID)
+        guard let response, !response.isBinary, !response.truncated else { return }
+        let generation = UUID()
+        responseFormatGenerations[tabID] = generation
+        let text = response.bodyText
+        let worker = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return String?.none }
+            return APIDebugCore.prettyJSON(text)
+        }
+        let task = Task { @MainActor [weak self] in
+            let pretty = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled, let self,
+                  self.responseFormatGenerations[tabID] == generation else { return }
+            self.mutateTab(id: tabID) { $0.formattedResponseBody = pretty }
+            self.responseFormatTasks[tabID] = nil
+        }
+        responseFormatTasks[tabID] = task
+    }
+
+    private func stopTransport(for tabID: UUID, appendClosed: Bool) {
+        httpGenerations[tabID] = UUID()
+        httpTasks[tabID]?.cancel()
+        httpTasks[tabID] = nil
+        streamGenerations[tabID] = UUID()
+        streamTasks[tabID]?.cancel()
+        streamTasks[tabID] = nil
+        wsClients[tabID]?.disconnect()
+        wsClients[tabID] = nil
+        mutateTab(id: tabID) { tab in
+            if appendClosed, tab.isStreaming {
+                tab.streamItems.append(APIDebugStreamItem(kind: .closed, text: String(localized: "Stopped")))
+            }
+            tab.isStreaming = false
+            tab.streamConnected = false
+            tab.isSending = false
         }
     }
 
@@ -271,56 +506,60 @@ final class APIDebugStore: ObservableObject {
     }
 
     func sendHTTP() {
-        _ = beginHTTPSend()
+        _ = beginHTTPSend(tabID: activeTabID)
     }
 
-    /// UI and bridge share the same owned, cancellable request task. Every
-    /// completion must still own the generation before touching workspace state.
-    private func beginHTTPSend() -> Task<APIDebugResponse?, Never>? {
-        guard let prepared = prepareActive() else { return nil }
-        stopActive()
-        errorMessage = nil
-        response = nil
-        streamItems = []
-        isSending = true
+    /// UI and bridge share the same owned, cancellable per-tab request task.
+    private func beginHTTPSend(tabID: UUID) -> Task<APIDebugResponse?, Never>? {
+        guard let prepared = prepareActive(for: tabID),
+              let startedTab = tabs.first(where: { $0.id == tabID }) else { return nil }
+        let startedRequest = startedTab.request
+        stopTransport(for: tabID, appendClosed: false)
+        cancelResponseFormatting(for: tabID)
+        mutateTab(id: tabID) { tab in
+            tab.errorMessage = nil
+            tab.response = nil
+            tab.formattedResponseBody = nil
+            tab.streamItems = []
+            tab.isSending = true
+        }
         let generation = UUID()
-        httpGeneration = generation
-        let startedRequest = request
+        httpGenerations[tabID] = generation
         let task = Task<APIDebugResponse?, Never> { @MainActor [weak self] in
             do {
                 let received = try await APIDebugNetworkService.sendHTTP(prepared)
                 try Task.checkCancellation()
-                guard let self, self.httpGeneration == generation else { return nil }
-                self.response = received
-                self.finishHTTPSend(generation: generation)
+                guard let self, self.httpGenerations[tabID] == generation else { return nil }
+                self.httpTasks[tabID] = nil
+                self.mutateTab(id: tabID) { tab in
+                    tab.response = received
+                    tab.isSending = false
+                }
+                self.scheduleResponseFormatting(for: tabID, response: received)
                 self.recordHistory(request: startedRequest, statusCode: received.statusCode,
                                    durationMs: received.durationMs, error: nil)
                 return received
             } catch {
-                guard let self, self.httpGeneration == generation else { return nil }
-                self.finishHTTPSend(generation: generation)
+                guard let self, self.httpGenerations[tabID] == generation else { return nil }
+                self.httpTasks[tabID] = nil
+                self.mutateTab(id: tabID) { $0.isSending = false }
                 if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                     return nil
                 }
-                self.errorMessage = error.localizedDescription
+                self.mutateTab(id: tabID) { $0.errorMessage = error.localizedDescription }
                 self.recordHistory(request: startedRequest, statusCode: nil,
                                    durationMs: nil, error: error.localizedDescription)
                 return nil
             }
         }
-        requestTask = task
+        httpTasks[tabID] = task
         return task
     }
 
-    private func finishHTTPSend(generation: UUID) {
-        guard httpGeneration == generation else { return }
-        isSending = false
-        requestTask = nil
-    }
-
-    /// Await the owned task instead of doing a second, uncancellable transport.
+    /// Await the active tab's owned task instead of doing a second, uncancellable transport.
     func performHTTPAwait() async -> APIDebugResponse? {
-        guard let task = beginHTTPSend() else { return nil }
+        let tabID = activeTabID
+        guard let task = beginHTTPSend(tabID: tabID) else { return nil }
         return await withTaskCancellationHandler {
             await task.value
         } onCancel: {
@@ -329,134 +568,148 @@ final class APIDebugStore: ObservableObject {
     }
 
     func cancelHTTP() {
-        httpGeneration = UUID()
-        requestTask?.cancel()
-        requestTask = nil
-        isSending = false
+        let tabID = activeTabID
+        httpGenerations[tabID] = UUID()
+        httpTasks[tabID]?.cancel()
+        httpTasks[tabID] = nil
+        mutateTab(id: tabID) { $0.isSending = false }
     }
 
     func startSSE() {
-        guard let prepared = prepareActive() else { return }
-        stopActive()
-        errorMessage = nil
-        response = nil
-        streamItems = []
-        isStreaming = true
-        streamConnected = false
+        let tabID = activeTabID
+        guard let prepared = prepareActive(for: tabID),
+              let startedTab = tabs.first(where: { $0.id == tabID }) else { return }
+        let startedRequest = startedTab.request
+        stopTransport(for: tabID, appendClosed: false)
+        cancelResponseFormatting(for: tabID)
+        mutateTab(id: tabID) { tab in
+            tab.errorMessage = nil
+            tab.response = nil
+            tab.formattedResponseBody = nil
+            tab.streamItems = []
+            tab.isStreaming = true
+            tab.streamConnected = false
+        }
         let generation = UUID()
-        streamGeneration = generation
-        let startedRequest = request
-        streamTask = Task { @MainActor [weak self] in
+        streamGenerations[tabID] = generation
+        streamTasks[tabID] = Task { @MainActor [weak self] in
             do {
                 try await APIDebugNetworkService.streamSSE(
                     prepared,
                     onOpen: { [weak self] open in
-                        guard let self, self.streamGeneration == generation else { return }
-                        self.response = open
-                        self.streamConnected = true
+                        guard let self, self.streamGenerations[tabID] == generation else { return }
+                        self.mutateTab(id: tabID) { tab in
+                            tab.response = open
+                            tab.streamConnected = true
+                        }
                     },
                     onEvent: { [weak self] event in
-                        guard let self, self.streamGeneration == generation else { return }
-                        self.appendStream(.received, APIDebugCore.formattedSSEEvent(event))
+                        guard let self, self.streamGenerations[tabID] == generation else { return }
+                        self.appendStream(tabID: tabID, .received, APIDebugCore.formattedSSEEvent(event))
                     })
-                guard let self, self.streamGeneration == generation else { return }
-                self.appendStream(.closed, String(localized: "Stream closed"))
-                self.isStreaming = false
-                self.streamConnected = false
-                self.streamTask = nil
-                self.recordHistory(request: startedRequest, statusCode: self.response?.statusCode,
+                guard let self, self.streamGenerations[tabID] == generation else { return }
+                self.streamTasks[tabID] = nil
+                self.appendStream(tabID: tabID, .closed, String(localized: "Stream closed"))
+                self.mutateTab(id: tabID) { tab in
+                    tab.isStreaming = false
+                    tab.streamConnected = false
+                }
+                self.recordHistory(request: startedRequest, statusCode: self.tabs.first(where: { $0.id == tabID })?.response?.statusCode,
                                    durationMs: nil, error: nil)
             } catch {
-                guard let self, self.streamGeneration == generation else { return }
+                guard let self, self.streamGenerations[tabID] == generation else { return }
+                self.streamTasks[tabID] = nil
                 if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                    self.isStreaming = false
-                    self.streamConnected = false
-                    self.streamTask = nil
+                    self.mutateTab(id: tabID) { tab in
+                        tab.isStreaming = false
+                        tab.streamConnected = false
+                    }
                     return
                 }
-                self.appendStream(.error, error.localizedDescription)
-                self.errorMessage = error.localizedDescription
-                self.isStreaming = false
-                self.streamConnected = false
-                self.streamTask = nil
-                self.recordHistory(request: startedRequest, statusCode: self.response?.statusCode,
+                self.appendStream(tabID: tabID, .error, error.localizedDescription)
+                self.mutateTab(id: tabID) { tab in
+                    tab.errorMessage = error.localizedDescription
+                    tab.isStreaming = false
+                    tab.streamConnected = false
+                }
+                self.recordHistory(request: startedRequest, statusCode: self.tabs.first(where: { $0.id == tabID })?.response?.statusCode,
                                    durationMs: nil, error: error.localizedDescription)
             }
         }
     }
 
     func connectWebSocket() {
-        guard let prepared = prepareActive() else { return }
-        stopActive()
-        errorMessage = nil
-        response = nil
-        streamItems = []
-        isStreaming = true
-        streamConnected = false
+        let tabID = activeTabID
+        guard let prepared = prepareActive(for: tabID),
+              let startedTab = tabs.first(where: { $0.id == tabID }) else { return }
+        let startedRequest = startedTab.request
+        stopTransport(for: tabID, appendClosed: false)
+        cancelResponseFormatting(for: tabID)
+        mutateTab(id: tabID) { tab in
+            tab.errorMessage = nil
+            tab.response = nil
+            tab.formattedResponseBody = nil
+            tab.streamItems = []
+            tab.isStreaming = true
+            tab.streamConnected = false
+        }
         let generation = UUID()
-        streamGeneration = generation
-        let startedRequest = request
+        streamGenerations[tabID] = generation
         let client = APIDebugWebSocketClient(prepared: prepared) { [weak self] event in
-            guard let self, self.streamGeneration == generation else { return }
+            guard let self, self.streamGenerations[tabID] == generation else { return }
             switch event {
             case .connected:
-                self.streamConnected = true
-                self.appendStream(.info, String(localized: "Connected"))
-            case .sent(let text):
-                self.appendStream(.sent, text)
-            case .received(let text):
-                self.appendStream(.received, text)
-            case .failed(let message):
-                self.appendStream(.error, message)
-                self.errorMessage = message
-            case .closed:
-                if self.isStreaming {
-                    self.appendStream(.closed, String(localized: "Connection closed"))
+                self.mutateTab(id: tabID) { tab in
+                    tab.streamConnected = true
+                    tab.streamItems.append(APIDebugStreamItem(kind: .info, text: String(localized: "Connected")))
                 }
-                self.isStreaming = false
-                self.streamConnected = false
-                self.wsClient = nil
-                self.streamTask = nil
+            case .sent(let text):
+                self.appendStream(tabID: tabID, .sent, text)
+            case .received(let text):
+                self.appendStream(tabID: tabID, .received, text)
+            case .failed(let message):
+                self.appendStream(tabID: tabID, .error, message)
+                self.mutateTab(id: tabID) { $0.errorMessage = message }
+            case .closed:
+                let wasStreaming = self.tabs.first(where: { $0.id == tabID })?.isStreaming ?? false
+                if wasStreaming {
+                    self.appendStream(tabID: tabID, .closed, String(localized: "Connection closed"))
+                }
+                self.mutateTab(id: tabID) { tab in
+                    tab.isStreaming = false
+                    tab.streamConnected = false
+                }
+                self.wsClients[tabID] = nil
+                self.streamTasks[tabID] = nil
+                let message = self.tabs.first(where: { $0.id == tabID })?.errorMessage
                 self.recordHistory(request: startedRequest, statusCode: nil,
-                                   durationMs: nil, error: self.errorMessage)
+                                   durationMs: nil, error: message)
             }
         }
-        wsClient = client
+        wsClients[tabID] = client
         client.connect()
     }
 
     func sendWebSocketMessage(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard let wsClient else {
+        guard let client = wsClients[activeTabID] else {
             errorMessage = String(localized: "Connect a WebSocket before sending a message.")
             return
         }
-        wsClient.send(trimmed)
+        client.send(trimmed)
     }
 
     func stopStream() {
-        stopActive(appendClosed: true)
+        stopTransport(for: activeTabID, appendClosed: true)
     }
 
-    private func stopActive(appendClosed: Bool = false) {
-        streamGeneration = UUID()
-        cancelHTTP()
-        if isStreaming, appendClosed {
-            appendStream(.closed, String(localized: "Stopped"))
-        }
-        streamTask?.cancel()
-        streamTask = nil
-        wsClient?.disconnect()
-        wsClient = nil
-        isStreaming = false
-        streamConnected = false
-    }
-
-    private func appendStream(_ kind: APIDebugStreamKind, _ text: String) {
-        streamItems.append(APIDebugStreamItem(kind: kind, text: text))
-        if streamItems.count > 800 {
-            streamItems.removeFirst(streamItems.count - 800)
+    private func appendStream(tabID: UUID, _ kind: APIDebugStreamKind, _ text: String) {
+        mutateTab(id: tabID) { tab in
+            tab.streamItems.append(APIDebugStreamItem(kind: kind, text: text))
+            if tab.streamItems.count > 800 {
+                tab.streamItems.removeFirst(tab.streamItems.count - 800)
+            }
         }
     }
 
@@ -469,6 +722,7 @@ final class APIDebugStore: ObservableObject {
         }
         copy.headers = Array(copy.headers.prefix(60))
         copy.formFields = Array(copy.formFields.prefix(60))
+        copy.assertions = Array(copy.assertions.prefix(40))
         return copy
     }
 
@@ -483,13 +737,33 @@ final class APIDebugStore: ObservableObject {
     }
 
     func loadHistory(_ entry: APIDebugHistoryEntry) {
-        stopActive()
-        request = entry.request
-        selectedSavedID = nil
-        response = nil
-        streamItems = []
-        errorMessage = nil
-        aiError = nil
+        let destinationID: UUID
+        if isPristine(activeTab) {
+            destinationID = activeTabID
+        } else {
+            if tabs.count >= Self.maxTabs {
+                if let index = tabs.firstIndex(where: { $0.id != activeTabID && $0.savedID == nil && !$0.isSending && !$0.isStreaming }) {
+                    stopTransport(for: tabs[index].id, appendClosed: false)
+                    tabs.remove(at: index)
+                }
+            }
+            let new = APIDebugWorkspaceTab()
+            tabs.append(new)
+            destinationID = new.id
+        }
+        stopTransport(for: destinationID, appendClosed: false)
+        cancelResponseFormatting(for: destinationID)
+        mutateTab(id: destinationID) { tab in
+            tab.request = entry.request
+            tab.savedID = nil
+            tab.baselineRequest = nil
+            tab.response = nil
+            tab.formattedResponseBody = nil
+            tab.streamItems = []
+            tab.errorMessage = nil
+            tab.requestSection = self.defaultSection(for: entry.request)
+        }
+        activeTabID = destinationID
     }
 
     func clearHistory() {

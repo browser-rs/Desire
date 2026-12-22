@@ -1,230 +1,547 @@
+import AppKit
 import SwiftUI
 
-/// Request builder: protocol/method/URL + Headers / Body / Auth tabs.
+/// Request composer: method/protocol/URL line, resolved environment preview,
+/// and Params / Headers / Body / Auth / Tests sections for the active tab.
 struct APIDebugRequestEditorView: View {
     @ObservedObject var store: APIDebugStore
     @Environment(\.appAccent) private var appAccent: Color
-    @State private var tab: EditorTab = .headers
 
-    private enum EditorTab: String, CaseIterable, Identifiable {
-        case headers, body, auth
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .headers: return String(localized: "Headers")
-            case .body: return String(localized: "Body")
-            case .auth: return String(localized: "Auth")
-            }
+    private var tab: APIDebugWorkspaceTab { store.activeTab }
+    private var request: APIDebugRequest { store.activeTab.request }
+
+    private var effectiveSection: APIDebugRequestSection {
+        let section = tab.requestSection
+        if section == .body, request.protocolKind != .http {
+            return .headers
         }
+        return section
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            requestLine
-            Divider()
-            tabBar
-            Divider()
-            ScrollView {
-                tabContent
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            requestHeader
+            Divider().opacity(0.55)
+            sectionTabBar
+            Divider().opacity(0.55)
+            sectionContent
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(APIDebugDesign.panelBackground)
         .accessibilityIdentifier("apiDebug.requestEditor")
     }
 
-    private var requestLine: some View {
-        HStack(spacing: 8) {
-            Picker("", selection: $store.request.protocolKind) {
-                ForEach(APIDebugProtocol.allCases) { protocolKind in
-                    Text(verbatim: protocolKind.title).tag(protocolKind)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(width: 112)
-            .accessibilityIdentifier("apiDebug.protocol")
+    // MARK: - Request line
 
-            Picker("", selection: $store.request.method) {
-                ForEach(APIDebugMethod.allCases) { method in
-                    Text(verbatim: method.title).tag(method)
-                }
+    private var requestHeader: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                methodMenu
+                protocolMenu
+                urlField
+                sendButton
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(width: 86)
-            .disabled(store.request.protocolKind == .websocket)
-            .accessibilityIdentifier("apiDebug.method")
-
-            TextField(String(localized: "Enter request URL"), text: $store.request.url)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 7)
-                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.8)))
-                .overlay(RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.5))
-                .onSubmit { store.performPrimaryAction() }
-                .accessibilityIdentifier("apiDebug.url")
-
-            Button {
-                if store.request.protocolKind == .http, store.isSending {
-                    store.cancelHTTP()
-                } else if store.request.protocolKind != .http, store.isStreaming {
-                    store.stopStream()
-                } else {
-                    store.performPrimaryAction()
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    if store.isSending || (store.request.protocolKind != .http && store.isStreaming) {
-                        ProgressView().controlSize(.mini)
-                    }
-                    Text(primaryTitle)
-                        .font(.system(size: 11.5, weight: .semibold))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(primaryTint)
-            .accessibilityIdentifier("apiDebug.send")
+            resolvedLine
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    private var methodMenu: some View {
+        Menu {
+            ForEach(APIDebugMethod.allCases) { method in
+                Button {
+                    store.mutateActiveRequest { $0.method = method }
+                } label: {
+                    if method == request.method {
+                        Label(method.title, systemImage: "checkmark")
+                    } else {
+                        Text(verbatim: method.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(verbatim: request.protocolKind == .websocket ? "WS" : request.method.title)
+                    .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(APIDebugDesign.methodColor(request.method,
+                                                                protocolKind: request.protocolKind,
+                                                                accent: appAccent))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 9)
+            .frame(width: 88, height: 34, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(APIDebugDesign.fieldBackground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(request.protocolKind == .websocket)
+        .accessibilityIdentifier("apiDebug.method")
+    }
+
+    private var protocolMenu: some View {
+        Menu {
+            ForEach(APIDebugProtocol.allCases) { protocolKind in
+                Button {
+                    store.mutateActiveRequest { $0.protocolKind = protocolKind }
+                } label: {
+                    if protocolKind == request.protocolKind {
+                        Label(protocolKind.title, systemImage: "checkmark")
+                    } else {
+                        Text(verbatim: protocolKind.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: protocolChipLabel)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(APIDebugDesign.surfaceBackground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(String(localized: "Protocol"))
+        .accessibilityIdentifier("apiDebug.protocol")
+    }
+
+    private var protocolChipLabel: String {
+        switch request.protocolKind {
+        case .http: return "HTTP"
+        case .sse: return "SSE"
+        case .websocket: return "WS"
+        }
+    }
+
+    private var urlField: some View {
+        TextField(String(localized: "Enter request URL"), text: requestBinding(\.url))
+            .textFieldStyle(.plain)
+            .font(.system(size: 12, design: .monospaced))
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(APIDebugDesign.fieldBackground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+            )
+            .onSubmit { performPrimaryAction() }
+            .accessibilityIdentifier("apiDebug.url")
+    }
+
+    private var sendButton: some View {
+        Button {
+            performPrimaryAction()
+        } label: {
+            HStack(spacing: 5) {
+                if tab.isSending || (request.protocolKind != .http && tab.isStreaming) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.7)
+                } else {
+                    Image(systemName: primaryIcon)
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                Text(verbatim: primaryTitle)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(primaryForeground)
+            .padding(.horizontal, 13)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(primaryBackground)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("apiDebug.send")
     }
 
     private var primaryTitle: String {
-        switch store.request.protocolKind {
+        switch request.protocolKind {
         case .http:
-            return store.isSending ? String(localized: "Cancel") : String(localized: "Send")
+            return tab.isSending ? String(localized: "Cancel") : String(localized: "Send")
         case .sse:
-            return store.isStreaming ? String(localized: "Stop") : String(localized: "Connect")
+            return tab.isStreaming ? String(localized: "Stop") : String(localized: "Connect")
         case .websocket:
-            return store.isStreaming ? String(localized: "Disconnect") : String(localized: "Connect")
+            return tab.isStreaming ? String(localized: "Disconnect") : String(localized: "Connect")
         }
     }
 
-    private var primaryTint: Color {
-        if store.request.protocolKind == .http, store.isSending { return .red }
-        if store.request.protocolKind != .http, store.isStreaming { return .red }
+    private var primaryIcon: String {
+        if (request.protocolKind == .http && tab.isSending)
+            || (request.protocolKind != .http && tab.isStreaming) {
+            return "stop.fill"
+        }
+        return request.protocolKind == .http ? "paperplane.fill" : "bolt.fill"
+    }
+
+    private var primaryForeground: Color {
+        if (request.protocolKind == .http && tab.isSending)
+            || (request.protocolKind != .http && tab.isStreaming) {
+            return .red
+        }
+        return .white
+    }
+
+    private var primaryBackground: Color {
+        if (request.protocolKind == .http && tab.isSending)
+            || (request.protocolKind != .http && tab.isStreaming) {
+            return Color.red.opacity(0.15)
+        }
         return appAccent
     }
 
-    private var tabBar: some View {
-        HStack(spacing: 10) {
-            Picker("", selection: $tab) {
-                ForEach(EditorTab.allCases) { item in
-                    Text(item.title).tag(item)
-                }
+    private var resolvedLine: some View {
+        let resolved = APIDebugDesign.resolvedSummary(request, environment: store.activeEnvironment)
+        let envName = store.activeEnvironment?.name
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(envName == nil ? Color.secondary.opacity(0.5) : Color.green)
+                .frame(width: 6, height: 6)
+            if let envName {
+                Text(String(localized: "Resolved via"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Text(verbatim: envName)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(String(localized: "No Environment"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 270)
-            .accessibilityIdentifier("apiDebug.requestTab")
+            Text(verbatim: resolved.isEmpty ? "—" : resolved)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
             Spacer(minLength: 8)
-            Text(String(localized: "Timeout"))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            TextField("", value: $store.request.timeoutSeconds, format: .number.precision(.fractionLength(0...1)))
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .font(.system(size: 10.5).monospacedDigit())
-                .frame(width: 48)
-                .accessibilityIdentifier("apiDebug.timeout")
-            Text(verbatim: "s")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+            Label(String(localized: "Local direct"), systemImage: "lock")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(String(localized: "Timeout"))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+                TextField("", value: requestBinding(\.timeoutSeconds),
+                          format: .number.precision(.fractionLength(0...1)))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 10, design: .monospaced))
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 38, height: 21)
+                    .padding(.horizontal, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(APIDebugDesign.fieldBackground)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+                    )
+                    .accessibilityIdentifier("apiDebug.timeout")
+                Text(verbatim: "s")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
     }
 
-    @ViewBuilder
-    private var tabContent: some View {
-        switch tab {
-        case .headers: headersTab
-        case .body: bodyTab
-        case .auth: authTab
-        }
-    }
+    // MARK: - Section tabs
 
-    // MARK: - Headers
-
-    private var headersTab: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if store.request.headers.isEmpty {
-                hint(String(localized: "No headers yet. Add one for content type, auth, or custom fields."))
+    private var sectionTabBar: some View {
+        HStack(spacing: 2) {
+            ForEach(visibleSections) { section in
+                sectionTab(section)
             }
-            ForEach(store.request.headers) { header in
-                keyValueRow(header,
-                            namePlaceholder: String(localized: "Header name"),
-                            valuePlaceholder: String(localized: "Header value"),
-                            nameBinding: Binding(
-                                get: { lookupHeader(header.id)?.name ?? "" },
-                                set: { store.setHeader(id: header.id, name: $0) }),
-                            valueBinding: Binding(
-                                get: { lookupHeader(header.id)?.value ?? "" },
-                                set: { store.setHeader(id: header.id, value: $0) }),
-                            enabledBinding: Binding(
-                                get: { lookupHeader(header.id)?.enabled ?? true },
-                                set: { store.setHeader(id: header.id, enabled: $0) }),
-                            onRemove: { store.removeHeader(header.id) })
-            }
+            Spacer(minLength: 6)
             Button {
-                store.addHeader()
+                copyURL()
             } label: {
-                Label(String(localized: "Add Header"), systemImage: "plus")
-                    .font(.system(size: 10.5, weight: .medium))
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 9.5))
+                    Text(String(localized: "Copy URL"))
+                        .font(.system(size: 10, weight: .medium))
+                }
+                .foregroundStyle(appAccent)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(appAccent)
-            .accessibilityIdentifier("apiDebug.header.add")
+            .help(String(localized: "Copy URL"))
+            .accessibilityIdentifier("apiDebug.copyURL")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 35)
+        .background(APIDebugDesign.surfaceBackground)
+    }
+
+    private var visibleSections: [APIDebugRequestSection] {
+        var sections: [APIDebugRequestSection] = [.params, .headers]
+        if request.protocolKind == .http {
+            sections.append(.body)
+        }
+        sections.append(contentsOf: [.auth, .tests])
+        return sections
+    }
+
+    private func sectionTab(_ section: APIDebugRequestSection) -> some View {
+        let active = effectiveSection == section
+        return Button {
+            store.setRequestSection(section)
+        } label: {
+            HStack(spacing: 5) {
+                Text(verbatim: sectionTitle(section))
+                    .font(.system(size: 11, weight: active ? .semibold : .medium))
+                if let count = sectionCount(section) {
+                    Text(verbatim: "\(count)")
+                        .font(.system(size: 9, weight: .semibold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule().fill(active ? appAccent.opacity(0.18) : APIDebugDesign.subtleFill)
+                        )
+                        .foregroundStyle(active ? AnyShapeStyle(appAccent) : AnyShapeStyle(.tertiary))
+                } else if section == .body, request.bodyMode != .none {
+                    Circle()
+                        .fill(Color.orange)
+                        .frame(width: 5, height: 5)
+                }
+            }
+            .foregroundStyle(active ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(active ? appAccent.opacity(0.13) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("apiDebug.requestTab.\(section.rawValue)")
+    }
+
+    private func sectionTitle(_ section: APIDebugRequestSection) -> String {
+        switch section {
+        case .params: return String(localized: "Params")
+        case .headers: return String(localized: "Headers")
+        case .body: return String(localized: "Body")
+        case .auth: return String(localized: "Auth")
+        case .tests: return String(localized: "Tests")
         }
     }
 
-    private func lookupHeader(_ id: UUID) -> APIDebugKeyValue? {
-        store.request.headers.first { $0.id == id }
+    private func sectionCount(_ section: APIDebugRequestSection) -> Int? {
+        switch section {
+        case .params: return APIDebugInspectCore.queryPairs(from: request.url).count
+        case .headers: return request.headers.count
+        case .body: return nil
+        case .auth: return nil
+        case .tests: return request.assertions.count
+        }
     }
 
+    // MARK: - Section content
+
     @ViewBuilder
-    private func keyValueRow(_ item: APIDebugKeyValue,
-                             namePlaceholder: String,
-                             valuePlaceholder: String,
-                             nameBinding: Binding<String>,
-                             valueBinding: Binding<String>,
-                             enabledBinding: Binding<Bool>,
-                             onRemove: @escaping () -> Void) -> some View {
-        HStack(spacing: 6) {
-            Toggle("", isOn: enabledBinding)
+    private var sectionContent: some View {
+        if effectiveSection == .body,
+           request.bodyMode == .json || request.bodyMode == .text {
+            bodySection
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .accessibilityIdentifier("apiDebug.requestContent")
+        } else {
+            ScrollView {
+                Group {
+                    switch effectiveSection {
+                    case .params: paramsSection
+                    case .headers: headersSection
+                    case .body: bodySection
+                    case .auth: authSection
+                    case .tests: testsSection
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("apiDebug.requestContent")
+        }
+    }
+
+    private var paramsSection: some View {
+        let pairs = APIDebugInspectCore.queryPairs(from: request.url)
+        return VStack(alignment: .leading, spacing: 7) {
+            if pairs.isEmpty {
+                Text(String(localized: "No query parameters. Add one or type directly in the URL."))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            } else {
+                HStack(spacing: 6) {
+                    Spacer().frame(width: 22)
+                    Text(String(localized: "Name"))
+                        .frame(width: 190, alignment: .leading)
+                    Text(String(localized: "Value"))
+                    Spacer().frame(width: 22)
+                }
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 4)
+                ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
+                    HStack(spacing: 6) {
+                        Image(systemName: "link")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.quaternary)
+                            .frame(width: 16)
+                        styledField(String(localized: "Parameter name"), text: Binding(
+                            get: {
+                                let list = APIDebugInspectCore.queryPairs(from: store.activeTab.request.url)
+                                return list.indices.contains(index) ? list[index].name : ""
+                            },
+                            set: { newValue in
+                                store.mutateActiveRequest {
+                                    $0.url = APIDebugInspectCore.updatingQuery(in: $0.url, index: index,
+                                                                                name: newValue)
+                                }
+                            }))
+                        .frame(width: 190)
+                        styledField(String(localized: "Value"), text: Binding(
+                            get: {
+                                let list = APIDebugInspectCore.queryPairs(from: store.activeTab.request.url)
+                                return list.indices.contains(index) ? list[index].value : ""
+                            },
+                            set: { newValue in
+                                store.mutateActiveRequest {
+                                    $0.url = APIDebugInspectCore.updatingQuery(in: $0.url, index: index,
+                                                                                value: newValue)
+                                }
+                            }))
+                        Button {
+                            store.mutateActiveRequest {
+                                $0.url = APIDebugInspectCore.removingQuery(in: $0.url, index: index)
+                            }
+                        } label: {
+                            Image(systemName: "xmark.circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .help(String(localized: "Remove"))
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                smallAddButton(String(localized: "Add Parameter")) {
+                    store.mutateActiveRequest { req in
+                        var list = APIDebugInspectCore.queryPairs(from: req.url)
+                        list.append(APIDebugQueryPair(name: "param", value: ""))
+                        req.url = APIDebugInspectCore.setQueryPairs(in: req.url, pairs: list)
+                    }
+                }
+                .accessibilityIdentifier("apiDebug.param.add")
+                Text(String(localized: "Query parameters stay in sync with the URL."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private var headersSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if request.headers.isEmpty {
+                Text(String(localized: "No headers yet. Add one for content type, auth, or custom fields."))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            } else {
+                ForEach(request.headers) { header in
+                    headerRow(header)
+                }
+            }
+            HStack(spacing: 8) {
+                smallAddButton(String(localized: "Add Header")) {
+                    store.addHeader()
+                }
+                .accessibilityIdentifier("apiDebug.header.add")
+                Text(String(localized: "Authorization and cookie headers are masked in history and AI context."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func headerRow(_ header: APIDebugKeyValue) -> some View {
+        let current = request.headers.first(where: { $0.id == header.id }) ?? header
+        return HStack(spacing: 6) {
+            Toggle("", isOn: Binding(
+                get: { store.activeTab.request.headers.first(where: { $0.id == header.id })?.enabled ?? true },
+                set: { store.setHeader(id: header.id, enabled: $0) }))
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-            TextField(namePlaceholder, text: nameBinding)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11, design: .monospaced))
+                .controlSize(.small)
+            styledField(String(localized: "Header name"), text: Binding(
+                get: { store.activeTab.request.headers.first(where: { $0.id == header.id })?.name ?? "" },
+                set: { store.setHeader(id: header.id, name: $0) }))
                 .frame(width: 190)
-            TextField(valuePlaceholder, text: valueBinding)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11, design: .monospaced))
-            Button(action: onRemove) {
-                Image(systemName: "minus.circle")
+            styledField(String(localized: "Header value"), text: Binding(
+                get: { store.activeTab.request.headers.first(where: { $0.id == header.id })?.value ?? "" },
+                set: { store.setHeader(id: header.id, value: $0) }))
+            Button {
+                store.removeHeader(header.id)
+            } label: {
+                Image(systemName: "xmark.circle")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
+                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help(String(localized: "Remove"))
+            .accessibilityIdentifier("apiDebug.header.remove.\(current.id.uuidString)")
         }
-        .accessibilityIdentifier("apiDebug.kvRow.\(item.id.uuidString)")
+        .opacity(current.enabled ? 1 : 0.58)
+        .accessibilityIdentifier("apiDebug.kvRow.\(current.id.uuidString)")
     }
 
-    // MARK: - Body
-
-    private var bodyTab: some View {
+    private var bodySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Picker("", selection: $store.request.bodyMode) {
+                Picker("", selection: requestBinding(\.bodyMode)) {
                     Text(String(localized: "None")).tag(APIDebugBodyMode.none)
                     Text(verbatim: "JSON").tag(APIDebugBodyMode.json)
                     Text(String(localized: "Text")).tag(APIDebugBodyMode.text)
@@ -233,75 +550,121 @@ struct APIDebugRequestEditorView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 320)
-                .disabled(store.request.protocolKind == .websocket)
-                Spacer()
-                if store.request.bodyMode == .json {
+                .accessibilityIdentifier("apiDebug.bodyMode")
+                if request.bodyMode == .json {
                     Button {
                         store.formatJSONBody()
                     } label: {
-                        Text(String(localized: "Format JSON"))
+                        Label(String(localized: "Format JSON"), systemImage: "sparkles")
                             .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(appAccent)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(appAccent)
                     .accessibilityIdentifier("apiDebug.body.formatJSON")
                 }
+                Spacer(minLength: 4)
+                if request.bodyMode == .json || request.bodyMode == .text {
+                    Text(verbatim: "\(request.bodyText.utf8.count) B")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
             }
-            switch store.request.bodyMode {
+            switch request.bodyMode {
             case .none:
-                hint(String(localized: "No request body. Choose JSON, Text, or Form URL Encoded."))
+                VStack(spacing: 6) {
+                    Image(systemName: "doc")
+                        .font(.system(size: 18, weight: .light))
+                        .foregroundStyle(.quaternary)
+                    Text(String(localized: "No request body. Choose JSON, Text, or Form URL Encoded."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(APIDebugDesign.border, style: StrokeStyle(lineWidth: 0.7, dash: [4, 3]))
+                )
             case .json, .text:
-                TextEditor(text: $store.request.bodyText)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .padding(6)
-                    .frame(minHeight: 124, maxHeight: 170)
-                    .background(RoundedRectangle(cornerRadius: 7)
-                        .fill(Color(nsColor: .textBackgroundColor).opacity(0.8)))
-                    .overlay(RoundedRectangle(cornerRadius: 7)
-                        .strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-                    .accessibilityIdentifier("apiDebug.body.text")
+                ZStack(alignment: .topLeading) {
+                    if request.bodyText.isEmpty {
+                        Text(request.bodyMode == .json
+                             ? String(localized: "Enter JSON body")
+                             : String(localized: "Enter request body"))
+                            .font(APIDebugDesign.codeFont)
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(text: requestBinding(\.bodyText))
+                        .font(APIDebugDesign.codeFont)
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .accessibilityIdentifier("apiDebug.body.text")
+                }
+                .frame(minHeight: 120, maxHeight: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(APIDebugDesign.codeBackground)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+                )
             case .form:
-                if store.request.formFields.isEmpty {
-                    hint(String(localized: "No form fields yet. Add key/value pairs to encode the body."))
+                VStack(alignment: .leading, spacing: 7) {
+                    if request.formFields.isEmpty {
+                        Text(String(localized: "No form fields yet. Add key/value pairs to encode the body."))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        ForEach(request.formFields) { field in
+                            formFieldRow(field)
+                        }
+                    }
+                    smallAddButton(String(localized: "Add Field")) {
+                        store.addFormField()
+                    }
+                    .accessibilityIdentifier("apiDebug.form.add")
                 }
-                ForEach(store.request.formFields) { field in
-                    keyValueRow(field,
-                                namePlaceholder: String(localized: "Field name"),
-                                valuePlaceholder: String(localized: "Field value"),
-                                nameBinding: Binding(
-                                    get: { lookupFormField(field.id)?.name ?? "" },
-                                    set: { store.setFormField(id: field.id, name: $0) }),
-                                valueBinding: Binding(
-                                    get: { lookupFormField(field.id)?.value ?? "" },
-                                    set: { store.setFormField(id: field.id, value: $0) }),
-                                enabledBinding: Binding(
-                                    get: { lookupFormField(field.id)?.enabled ?? true },
-                                    set: { store.setFormField(id: field.id, enabled: $0) }),
-                                onRemove: { store.removeFormField(field.id) })
-                }
-                Button {
-                    store.addFormField()
-                } label: {
-                    Label(String(localized: "Add Field"), systemImage: "plus")
-                        .font(.system(size: 10.5, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(appAccent)
-                .accessibilityIdentifier("apiDebug.form.add")
             }
         }
     }
 
-    private func lookupFormField(_ id: UUID) -> APIDebugKeyValue? {
-        store.request.formFields.first { $0.id == id }
+    private func formFieldRow(_ field: APIDebugKeyValue) -> some View {
+        let current = request.formFields.first(where: { $0.id == field.id }) ?? field
+        return HStack(spacing: 6) {
+            Toggle("", isOn: Binding(
+                get: { store.activeTab.request.formFields.first(where: { $0.id == field.id })?.enabled ?? true },
+                set: { store.setFormField(id: field.id, enabled: $0) }))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .controlSize(.small)
+            styledField(String(localized: "Field name"), text: Binding(
+                get: { store.activeTab.request.formFields.first(where: { $0.id == field.id })?.name ?? "" },
+                set: { store.setFormField(id: field.id, name: $0) }))
+                .frame(width: 190)
+            styledField(String(localized: "Field value"), text: Binding(
+                get: { store.activeTab.request.formFields.first(where: { $0.id == field.id })?.value ?? "" },
+                set: { store.setFormField(id: field.id, value: $0) }))
+            Button {
+                store.removeFormField(field.id)
+            } label: {
+                Image(systemName: "xmark.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Remove"))
+        }
+        .opacity(current.enabled ? 1 : 0.58)
     }
 
-    // MARK: - Auth
-
-    private var authTab: some View {
+    private var authSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: $store.request.authType) {
+            Picker("", selection: requestBinding(\.authType)) {
                 Text(String(localized: "No Auth")).tag(APIDebugAuthType.none)
                 Text(String(localized: "Bearer Token")).tag(APIDebugAuthType.bearer)
                 Text(String(localized: "Basic Auth")).tag(APIDebugAuthType.basic)
@@ -309,31 +672,35 @@ struct APIDebugRequestEditorView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 420)
+            .frame(width: 380)
             .accessibilityIdentifier("apiDebug.authType")
 
-            switch store.request.authType {
+            switch request.authType {
             case .none:
-                hint(String(localized: "This request does not use authorization."))
+                Text(String(localized: "This request does not use authorization."))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
             case .bearer:
-                labeledField(String(localized: "Token"), placeholder: String(localized: "Bearer Token"),
-                             text: $store.request.authToken)
+                authRow(label: String(localized: "Token")) {
+                    styledField(String(localized: "Bearer Token"), text: requestBinding(\.authToken))
+                        .accessibilityIdentifier("apiDebug.authToken")
+                }
             case .basic:
-                labeledField(String(localized: "Username"), placeholder: String(localized: "Username"),
-                             text: $store.request.authUsername)
-                labeledField(String(localized: "Password"), placeholder: String(localized: "Password"),
-                             text: $store.request.authPassword)
+                authRow(label: String(localized: "Username")) {
+                    styledField(String(localized: "Username"), text: requestBinding(\.authUsername))
+                }
+                authRow(label: String(localized: "Password")) {
+                    styledField(String(localized: "Password"), text: requestBinding(\.authPassword))
+                }
             case .apiKey:
-                labeledField(String(localized: "Key"), placeholder: String(localized: "Key name"),
-                             text: $store.request.apiKeyName)
-                labeledField(String(localized: "Value"), placeholder: String(localized: "Key value"),
-                             text: $store.request.apiKeyValue)
-                HStack(spacing: 8) {
-                    Text(String(localized: "Add to"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 90, alignment: .trailing)
-                    Picker("", selection: $store.request.apiKeyLocation) {
+                authRow(label: String(localized: "Key")) {
+                    styledField(String(localized: "Key name"), text: requestBinding(\.apiKeyName))
+                }
+                authRow(label: String(localized: "Value")) {
+                    styledField(String(localized: "Key value"), text: requestBinding(\.apiKeyValue))
+                }
+                authRow(label: String(localized: "Add to")) {
+                    Picker("", selection: requestBinding(\.apiKeyLocation)) {
                         Text(String(localized: "Header")).tag(APIDebugAPIKeyLocation.header)
                         Text(String(localized: "Query")).tag(APIDebugAPIKeyLocation.query)
                     }
@@ -342,26 +709,247 @@ struct APIDebugRequestEditorView: View {
                     .frame(width: 180)
                 }
             }
+            HStack(alignment: .top, spacing: 5) {
+                Image(systemName: "lock")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 1)
+                Text(String(localized: "Use {{name}} in the URL, headers, body, or auth fields."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(APIDebugDesign.surfaceBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+        )
     }
 
-    private func labeledField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
+    private func authRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 8) {
-            Text(label)
-                .font(.system(size: 11))
+            Text(verbatim: label)
+                .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
-                .frame(width: 90, alignment: .trailing)
-            TextField(placeholder, text: text)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11.5, design: .monospaced))
-                .frame(maxWidth: 420)
+                .frame(width: 82, alignment: .trailing)
+            content()
+                .frame(maxWidth: 420, alignment: .leading)
+            Spacer(minLength: 0)
         }
     }
 
-    private func hint(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(.tertiary)
-            .padding(.vertical, 6)
+    private var testsSection: some View {
+        let assertions = request.assertions
+        return VStack(alignment: .leading, spacing: 7) {
+            if assertions.isEmpty {
+                Text(String(localized: "No assertions yet. Add expectations to verify each response."))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 6)
+            } else {
+                ForEach(assertions) { assertion in
+                    assertionRow(assertion)
+                }
+            }
+            HStack(spacing: 8) {
+                smallAddButton(String(localized: "Add Assertion")) {
+                    store.addAssertion()
+                }
+                .accessibilityIdentifier("apiDebug.assertion.add")
+                Text(String(localized: "Assertions run automatically after each response."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func assertionRow(_ assertion: APIDebugAssertion) -> some View {
+        let current = request.assertions.first(where: { $0.id == assertion.id }) ?? assertion
+        return HStack(spacing: 6) {
+            Toggle("", isOn: Binding(
+                get: { store.activeTab.request.assertions.first(where: { $0.id == assertion.id })?.enabled ?? true },
+                set: { newValue in
+                    store.updateAssertion(assertion.id) { $0.enabled = newValue }
+                }))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .controlSize(.small)
+            Picker("", selection: Binding(
+                get: { store.activeTab.request.assertions.first(where: { $0.id == assertion.id })?.target ?? .statusCode },
+                set: { newValue in
+                    store.updateAssertion(assertion.id) { item in
+                        item.target = newValue
+                        if newValue != .statusCode && newValue != .durationMs,
+                           item.comparison == .lessThan || item.comparison == .greaterThan {
+                            item.comparison = .equals
+                        }
+                    }
+                })) {
+                ForEach(APIDebugAssertionTarget.allCases) { target in
+                    Text(verbatim: assertionTargetTitle(target)).tag(target)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 120)
+
+            if current.target == .header || current.target == .jsonPath {
+                styledField(current.target == .header
+                            ? String(localized: "Header name")
+                            : String(localized: "JSON path"), text: Binding(
+                    get: { store.activeTab.request.assertions.first(where: { $0.id == assertion.id })?.name ?? "" },
+                    set: { newValue in
+                        store.updateAssertion(assertion.id) { $0.name = newValue }
+                    }))
+                    .frame(width: 136)
+            }
+            Picker("", selection: Binding(
+                get: { store.activeTab.request.assertions.first(where: { $0.id == assertion.id })?.comparison ?? .equals },
+                set: { newValue in
+                    store.updateAssertion(assertion.id) { $0.comparison = newValue }
+                })) {
+                ForEach(APIDebugAssertionOperator.allCases) { op in
+                    Text(verbatim: assertionOperatorTitle(op)).tag(op)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 106)
+
+            if current.comparison != .exists {
+                styledField(String(localized: "Expected value"), text: Binding(
+                    get: { store.activeTab.request.assertions.first(where: { $0.id == assertion.id })?.expected ?? "" },
+                    set: { newValue in
+                        store.updateAssertion(assertion.id) { $0.expected = newValue }
+                    }))
+            } else {
+                Spacer(minLength: 0)
+            }
+            Button {
+                store.removeAssertion(assertion.id)
+            } label: {
+                Image(systemName: "xmark.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Remove"))
+        }
+        .opacity(current.enabled ? 1 : 0.58)
+        .padding(.horizontal, 7)
+        .frame(minHeight: 34)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(APIDebugDesign.surfaceBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+        )
+    }
+
+    private func assertionTargetTitle(_ target: APIDebugAssertionTarget) -> String {
+        switch target {
+        case .statusCode: return String(localized: "Status Code")
+        case .durationMs: return String(localized: "Response Time")
+        case .header: return String(localized: "Header")
+        case .jsonPath: return String(localized: "JSON Path")
+        case .bodyContains: return String(localized: "Body")
+        }
+    }
+
+    private func assertionOperatorTitle(_ op: APIDebugAssertionOperator) -> String {
+        switch op {
+        case .equals: return String(localized: "Equals")
+        case .notEquals: return String(localized: "Not Equals")
+        case .contains: return String(localized: "Contains")
+        case .exists: return String(localized: "Exists")
+        case .lessThan: return String(localized: "Less Than")
+        case .greaterThan: return String(localized: "Greater Than")
+        }
+    }
+
+    // MARK: - Shared controls & bindings
+
+    private func requestBinding<T>(_ keyPath: WritableKeyPath<APIDebugRequest, T>) -> Binding<T> {
+        Binding(
+            get: { store.activeTab.request[keyPath: keyPath] },
+            set: { newValue in
+                store.mutateActiveRequest { $0[keyPath: keyPath] = newValue }
+            })
+    }
+
+    private func styledField(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .textFieldStyle(.plain)
+            .font(APIDebugDesign.smallCodeFont)
+            .padding(.horizontal, 7)
+            .frame(height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(APIDebugDesign.fieldBackground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(APIDebugDesign.border, lineWidth: 0.5)
+            )
+    }
+
+    private func smallAddButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "plus")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(verbatim: title)
+                    .font(.system(size: 10.5, weight: .medium))
+            }
+            .foregroundStyle(appAccent)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(appAccent.opacity(0.10))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func performPrimaryAction() {
+        switch request.protocolKind {
+        case .http:
+            if store.isSending {
+                store.cancelHTTP()
+            } else {
+                store.sendHTTP()
+            }
+        case .sse:
+            if store.isStreaming {
+                store.stopStream()
+            } else {
+                store.startSSE()
+            }
+        case .websocket:
+            if store.isStreaming {
+                store.stopStream()
+            } else {
+                store.connectWebSocket()
+            }
+        }
+    }
+
+    private func copyURL() {
+        let resolved = APIDebugDesign.resolvedSummary(request, environment: store.activeEnvironment)
+        let value = resolved.isEmpty ? request.url : resolved
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
     }
 }

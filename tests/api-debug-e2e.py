@@ -261,6 +261,10 @@ def main():
            and any(h.get("name") == "X-Fixture" for h in (res.get("response") or {}).get("headers") or [])
            and wait_state(lambda s: len(s.get("history") or []) >= 1, timeout=3).get("history", [{}])[0].get("status") == 200,
            res.get("response"))
+        timing = (res.get("response") or {}).get("timing") or {}
+        ok("HTTP GET：URLSession 阶段耗时进入响应时间线字段",
+           timing.get("totalMs", -1) >= 0 and timing.get("ttfbMs", -1) >= 0,
+           timing)
 
         # POST JSON + API Key header + 环境变量正文
         post = call("POST", "/api-debug/request", {
@@ -285,6 +289,21 @@ def main():
         ok("HTTP POST：state.response 与 response headers 可读",
            (call("GET", "/api-debug/state").get("response") or {}).get("status") == 200
            and (call("GET", "/api-debug/state").get("response") or {}).get("headers"))
+        assertion_req = call("POST", "/api-debug/request", {
+            "protocol": "http", "method": "get", "url": "{{baseUrl}}/echo",
+            "assertions": [
+                {"target": "statusCode", "comparison": "equals", "expected": "200",
+                 "name": "", "enabled": True},
+                {"target": "jsonPath", "comparison": "exists", "expected": "",
+                 "name": "$.method", "enabled": True}
+            ]})
+        st_assert = call("GET", "/api-debug/state")
+        parsed_assertions = (st_assert.get("request") or {}).get("assertions") or []
+        ok("桥断言字段：request 读写 assertions",
+           assertion_req.get("ok") is True and len(parsed_assertions) == 2
+           and parsed_assertions[0].get("target") == "statusCode"
+           and parsed_assertions[1].get("name") == "$.method"
+           and parsed_assertions[1].get("comparison") == "exists", parsed_assertions)
 
         # 404 不吞状态码
         call("POST", "/api-debug/request", {
@@ -312,11 +331,12 @@ def main():
            bad)
 
         # Collections / History
-        saved = call("POST", "/api-debug/save", {"name": "Echo Check"})
+        saved = call("POST", "/api-debug/save", {"name": "Echo Check", "folder": "Core"})
         st = call("GET", "/api-debug/state")
-        ok("Collections：保存请求并回读",
-           saved.get("ok") is True and saved.get("id")
+        ok("Collections：保存请求并回读（含文件夹分组）",
+           saved.get("ok") is True and saved.get("id") and saved.get("folder") == "Core"
            and any(x.get("id") == saved.get("id") and x.get("name") == "Echo Check"
+                   and x.get("folder") == "Core"
                    for x in (st.get("saved") or [])), (saved, st.get("saved")))
         deleted = call("POST", "/api-debug/saved/delete", {"id": saved.get("id")})
         ok("Collections：删除保存请求",

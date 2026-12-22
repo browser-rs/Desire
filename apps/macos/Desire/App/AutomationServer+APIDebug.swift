@@ -33,6 +33,21 @@ extension AutomationServer {
         return []
     }
 
+    private static func apiDebugAssertions(_ raw: Any?) -> [APIDebugAssertion] {
+        guard let array = raw as? [[String: Any]] else { return [] }
+        return array.prefix(40).compactMap { item in
+            let targetRaw = (string(item, "target") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let target = APIDebugAssertionTarget(rawValue: targetRaw) else { return nil }
+            let comparisonRaw = (string(item, "comparison") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let comparison = APIDebugAssertionOperator(rawValue: comparisonRaw) ?? .equals
+            let name = string(item, "name") ?? ""
+            let expected = string(item, "expected") ?? ""
+            let enabled = (item["enabled"] as? Bool) ?? true
+            return APIDebugAssertion(enabled: enabled, target: target, name: name,
+                                     comparison: comparison, expected: expected)
+        }
+    }
+
     private static func apiDebugRequestPayload(_ request: APIDebugRequest) -> [String: Any] {
         [
             "name": request.name,
@@ -46,6 +61,11 @@ extension AutomationServer {
             "authType": request.authType.rawValue,
             "apiKeyLocation": request.apiKeyLocation.rawValue,
             "timeoutSeconds": request.timeoutSeconds,
+            "assertions": request.assertions.map { item -> [String: Any] in
+                ["id": item.id.uuidString, "enabled": item.enabled,
+                 "target": item.target.rawValue, "name": item.name,
+                 "comparison": item.comparison.rawValue, "expected": item.expected]
+            },
         ]
     }
 
@@ -92,11 +112,12 @@ extension AutomationServer {
         } else if let timeout = body["timeoutSeconds"] as? NSNumber {
             out.timeoutSeconds = timeout.doubleValue
         }
+        if body["assertions"] != nil { out.assertions = apiDebugAssertions(body["assertions"]) }
         return out
     }
 
     private static func apiDebugResponsePayload(_ response: APIDebugResponse) -> [String: Any] {
-        [
+        var out: [String: Any] = [
             "status": response.statusCode,
             "statusText": response.statusText,
             "headers": response.headers.map { ["name": $0.name, "value": $0.value] },
@@ -106,6 +127,16 @@ extension AutomationServer {
             "sizeBytes": response.sizeBytes,
             "durationMs": response.durationMs,
         ]
+        if let timing = response.timing {
+            var payload: [String: Any] = ["totalMs": timing.totalMs]
+            if let dnsMs = timing.dnsMs { payload["dnsMs"] = dnsMs }
+            if let connectMs = timing.connectMs { payload["connectMs"] = connectMs }
+            if let tlsMs = timing.tlsMs { payload["tlsMs"] = tlsMs }
+            if let ttfbMs = timing.ttfbMs { payload["ttfbMs"] = ttfbMs }
+            if let downloadMs = timing.downloadMs { payload["downloadMs"] = downloadMs }
+            out["timing"] = payload
+        }
+        return out
     }
 
     private static func apiDebugStatePayload() -> [String: Any] {
@@ -121,9 +152,10 @@ extension AutomationServer {
             "streamItems": store.streamItems.map {
                 ["kind": $0.kind.rawValue, "text": $0.text, "timestamp": $0.timestamp.timeIntervalSince1970]
             },
-            "saved": store.savedRequests.map {
-                ["id": $0.id.uuidString, "name": $0.name, "method": $0.request.method.rawValue,
-                 "protocol": $0.request.protocolKind.rawValue, "url": $0.request.url]
+            "saved": store.savedRequests.map { entry -> [String: Any] in
+                ["id": entry.id.uuidString, "name": entry.name, "method": entry.request.method.rawValue,
+                 "protocol": entry.request.protocolKind.rawValue, "url": entry.request.url,
+                 "folder": entry.folder ?? NSNull()]
             },
             "history": store.history.map { entry -> [String: Any] in
                 var row: [String: Any] = [
@@ -244,8 +276,11 @@ extension AutomationServer {
     }
 
     static func apiDebugSave(_ body: [String: Any]) -> [String: Any] {
-        let entry = APIDebugStore.shared.saveCurrent(name: string(body, "name"))
-        return ["ok": true, "id": entry.id.uuidString, "name": entry.name]
+        let entry = APIDebugStore.shared.saveCurrent(name: string(body, "name"),
+                                                     folder: string(body, "folder"))
+        var out: [String: Any] = ["ok": true, "id": entry.id.uuidString, "name": entry.name]
+        if let folder = entry.folder { out["folder"] = folder }
+        return out
     }
 
     static func apiDebugDeleteSaved(_ body: [String: Any]) -> [String: Any] {

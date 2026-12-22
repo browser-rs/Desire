@@ -6464,6 +6464,109 @@ func testSubtitleASSStyle() {
 
 testSubtitleASSStyle()
 
+
+// ---------- 本地播放器：悬浮控制条位置 + 捏合窗口缩放纯几何 ----------
+
+func testMediaPlayerControlCore() {
+    let M = MediaPlayerControlCore.self
+    let defaultAnchor = CGPoint(x: 0.5, y: 1)
+    eq("控制条锚点：缺省=底部中央", M.decodeAnchor(nil), defaultAnchor)
+    eq("控制条锚点：默认 raw", M.decodeAnchor(M.defaultAnchorRaw), defaultAnchor)
+    check("控制条锚点：空白+小数", M.decodeAnchor(" 0.25, 0.6 ") == CGPoint(x: 0.25, y: 0.6))
+    check("控制条锚点：越界夹紧", M.decodeAnchor("2,-1") == CGPoint(x: 1, y: 0))
+    check("控制条锚点：坏格式回落默认",
+          M.decodeAnchor("0.2") == defaultAnchor
+          && M.decodeAnchor("a,b") == defaultAnchor
+          && M.decodeAnchor("1,2,3") == defaultAnchor
+          && M.decodeAnchor("nan,0.5") == defaultAnchor)
+    eq("控制条锚点：编码", M.encodeAnchor(CGPoint(x: 0.25, y: 0.6)), "0.25,0.6")
+    eq("控制条锚点：编码先夹紧", M.encodeAnchor(CGPoint(x: 2, y: -1)), "1.0,0.0")
+    check("控制条锚点：编码往返", M.decodeAnchor(M.encodeAnchor(CGPoint(x: 0.37, y: 0.83)))
+          == CGPoint(x: 0.37, y: 0.83))
+
+    eq("控制条宽度：上限 752", M.panelWidth(mediaWidth: 1200), 752)
+    eq("控制条宽度：随媒体区收缩", M.panelWidth(mediaWidth: 700), 676)
+    eq("控制条宽度：下限 280", M.panelWidth(mediaWidth: 200), 280)
+
+    let panel = CGSize(width: 752, height: 90)
+    let media = CGSize(width: 1000, height: 600)
+    let bottom = M.panelOrigin(panelSize: panel, mediaSize: media, anchor: defaultAnchor)
+    check("控制条位置：底部中央留 12pt 边距",
+          abs(bottom.x - 124) < 0.001 && abs(bottom.y - 498) < 0.001,
+          "\(bottom)")
+    check("控制条位置：底部中央往返锚点",
+          M.anchor(panelOrigin: bottom, panelSize: panel, mediaSize: media) == defaultAnchor)
+    let topLeft = M.panelOrigin(panelSize: panel, mediaSize: media, anchor: CGPoint(x: 0, y: 0))
+    check("控制条位置：左上角", topLeft == CGPoint(x: 12, y: 12))
+    let quarter = M.panelOrigin(panelSize: panel, mediaSize: media, anchor: CGPoint(x: 0.25, y: 0.5))
+    check("控制条位置：四分之一/半高", quarter == CGPoint(x: 68, y: 255))
+    check("控制条位置：任意拖动点往返",
+          M.anchor(panelOrigin: quarter, panelSize: panel, mediaSize: media) == CGPoint(x: 0.25, y: 0.5))
+    let clampedTop = M.panelOrigin(panelSize: panel, mediaSize: media, anchor: CGPoint(x: 9, y: -4))
+    check("控制条位置：越界锚点夹紧到右上",
+          clampedTop == CGPoint(x: 236, y: 12), "\(clampedTop)")
+    let clampedBottom = M.panelOrigin(panelSize: panel, mediaSize: media, anchor: CGPoint(x: 9, y: 9))
+    check("控制条位置：越界锚点夹紧到右下",
+          clampedBottom == CGPoint(x: 236, y: 498), "\(clampedBottom)")
+    let tinyMedia = CGSize(width: 500, height: 80)
+    let tiny = M.panelOrigin(panelSize: panel, mediaSize: tinyMedia,
+                             anchor: CGPoint(x: 0.2, y: 0.2))
+    check("控制条位置：媒体区不足以移动时贴边距",
+          tiny == CGPoint(x: 12, y: 12)
+          && M.anchor(panelOrigin: tiny, panelSize: panel,
+                      mediaSize: tinyMedia) == defaultAnchor)
+
+    let visible = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    let minWindow = CGSize(width: 480, height: 360)
+    let baseFrame = CGRect(x: 320, y: 240, width: 800, height: 500)
+    let surface = CGSize(width: 800, height: 450)
+    guard let baseline = M.zoomBaseline(frame: baseFrame, surfaceSize: surface,
+                                        visibleFrame: visible, minWindowSize: minWindow) else {
+        check("捏合基线创建", false); return
+    }
+    check("捏合基线：chrome 尺寸", baseline.chromeWidth == 0 && baseline.chromeHeight == 50)
+    let same = M.pinchedWindow(baseline: baseline, magnification: 0)
+    check("捏合：0 倍保持原 frame", same.frame == baseFrame && same.scale == 1)
+    let zoomIn = M.pinchedWindow(baseline: baseline, magnification: 0.25)
+    check("捏合放大：1.25× 正常窗口保持中心",
+          zoomIn.scale == 1.25 && zoomIn.frame == CGRect(x: 220, y: 184, width: 1000, height: 613),
+          "\(zoomIn)")
+    let zoomOut = M.pinchedWindow(baseline: baseline, magnification: -0.25)
+    check("捏合缩小：0.75× 正常窗口保持中心",
+          zoomOut.scale == 0.75 && zoomOut.frame == CGRect(x: 420, y: 296, width: 600, height: 388),
+          "\(zoomOut)")
+    let huge = M.pinchedWindow(baseline: baseline, magnification: 10)
+    check("捏合放大：超屏被上限夹紧",
+          abs(huge.scale - 1.8) < 0.0001
+          && huge.frame == CGRect(x: 0, y: 40, width: 1440, height: 860),
+          "\(huge)")
+    let edgeFrame = CGRect(x: 960, y: 100, width: 480, height: 300)
+    if let edgeBaseline = M.zoomBaseline(frame: edgeFrame, surfaceSize: CGSize(width: 480, height: 250),
+                                         visibleFrame: visible, minWindowSize: minWindow) {
+        let edge = M.pinchedWindow(baseline: edgeBaseline, magnification: 0.5)
+        check("捏合：贴近右缘时夹回可见区",
+              edge.scale == 1.5
+              && edge.frame == CGRect(x: 720, y: 38, width: 720, height: 425), "\(edge)")
+    } else { check("捏合：边缘基线", false) }
+    let smallFrame = CGRect(x: 100, y: 100, width: 500, height: 300)
+    if let smallBaseline = M.zoomBaseline(frame: smallFrame, surfaceSize: CGSize(width: 500, height: 250),
+                                          visibleFrame: visible, minWindowSize: minWindow) {
+        let small = M.pinchedWindow(baseline: smallBaseline, magnification: -0.9)
+        check("捏合缩小：不破最小窗口尺寸",
+              abs(small.scale - 1.24) < 0.0001
+              && small.frame == CGRect(x: 40, y: 70, width: 620, height: 360),
+              "\(small)")
+    } else { check("捏合：最小窗口基线", false) }
+    check("捏合基线：零尺寸拒绝",
+          M.zoomBaseline(frame: baseFrame, surfaceSize: .zero,
+                         visibleFrame: visible, minWindowSize: minWindow) == nil
+          && M.zoomBaseline(frame: .zero, surfaceSize: surface,
+                            visibleFrame: visible, minWindowSize: minWindow) == nil)
+    check("缩放百分比显示", M.zoomPercent(1) == 100 && M.zoomPercent(1.26) == 126
+          && M.zoomPercent(0.5) == 50)
+}
+testMediaPlayerControlCore()
+
 // ---------- 历史列表分组（v0.8.96 件 7） ----------
 
 func testAgentHistoryBucketing() {

@@ -604,6 +604,19 @@
         }
       ]
     },
+    "media-player-controls": {
+      "what": "本地视频播放器悬浮玻璃控制条：播放 3 秒自动隐藏/用户活动唤回、拖动归一化锚点持久化与复位、触控板捏合 1.2× 窗口缩放（frame 与纯几何预期逐值一致、HUD 120% 显示后消失、回 0 还原）、暂停保持显示、续播再次隐藏；DEBUG 自检钩子自起封闭实例与测试视频（后台，不占前台）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/media-player-controls-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 180
+        }
+      ]
+    },
     "webapp-window": {
       "what": "网页应用窗口（v0.8.96 件 1）：应用窗里的下载进同一个 DownloadStore 并落 <dataDir>/downloads、站点麦克风拒绝规则生效（拒绝路径不碰 TCC）、选文件走 UploadIntent。自起一个封闭实例（后台）与本地 fixture 服务（随机端口）；窗口状态/脚本经桥 /webapps/window 与 /webapps/eval",
       "checks": [

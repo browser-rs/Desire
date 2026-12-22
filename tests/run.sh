@@ -683,6 +683,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/RegexToolCore.swift
   apps/macos/Desire/Features/Tools/MediaEditCore.swift
   apps/macos/Desire/Features/Browsing/SubtitleCore.swift
+  apps/macos/Desire/Features/Browsing/MediaPlayerControlCore.swift
   apps/macos/Desire/Features/VideoPro/SubtitleCueBuilder.swift
   apps/macos/Desire/Features/VideoPro/SubtitleEditingCore.swift
   apps/macos/Desire/Features/VideoPro/SubtitleTranslationCore.swift

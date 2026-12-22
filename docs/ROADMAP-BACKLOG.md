@@ -9,6 +9,8 @@
 > **输入分析**：[2026-12-16 后续改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md)（R1–R10、F1–F9）与 [七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md) 及七份独立报告；**2026-12-17 用户增补第八产品主题 ⑧ 运营能力，运营候选见 §2.8 及 [OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)**；**分析报告仅作取项辅助参考，合理候选保留在候补池按真实样本/证据逐步纳入后续迭代**；[v0.9.30 规划稿](ROADMAP-0.9.30-PLAN.md) 是第一份按本页规则完善设计的版本；[v0.9.31 规划稿](ROADMAP-0.9.31-PLAN.md) 已发版（A-01/F-02/W-02/B-02/O-02）；[v0.9.32 规划稿](ROADMAP-0.9.32-PLAN.md) 已发版（V-02/O-03/O-04/I-02/B-03；tag `v0.9.32` / 构建 673）；[v0.9.33 规划稿](ROADMAP-0.9.33-PLAN.md) 已发版（tag `v0.9.33` → `35672d0f` / 构建 674；七主题七项 B-01/A-02/F-03/W-03/V-04/I-05/W-06 全部交付；合理候选按阶段在后续迭代逐步完善；`ROADMAP-0.9.33-PLAN.md` §14/§14.1）；[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（B-05/A-03+A-04/F-04/W-05/V-01/I-03/O-06；tag `v0.9.34` → `2bcf5c09` / 构建 675；§14/§14.1/§14.2）；合理未取候选全部保留于本页并按阶段逐步纳入。
 > **维护方式**：本页只维护候选索引、相对阶段、依赖与状态。每个候选首次进入某版规划时，在规划稿头部引用 ID 并在本页状态列标 `已纳入 vX.Y 规划`；实施/发版后在对应规划与 [AGENT-HISTORY.md](AGENT-HISTORY.md) 记录实际证据，本页追加链接与状态（不在此处改写各分析报告原始结论；报告末尾仅追加后续结论链接）。
 
+> **2026-12-22 调研补充**：ego lite 与国内主流跨境电商/外贸浏览器的通用做法已筛选为 §2.14 候补（F-21/F-22/A-21/B-23），只取与 macOS 原生 + 内置 Agent 主线相合部分；不进入跨境电商防关联/多账号店铺 SaaS 赛道，不新增同步域。
+
 ## 0. 取项规则（每次规划前先读）
 
 1. **分析报告不是 MISSING 证明**：先 grep/读当前实现，确认是新增、接线、说明、修复还是已经具备。不要重复规划已核实存在的租约、副作用账本、档案/站点记忆、DPP 健康停用与恢复、视频代理/预览取消、非破坏 `setCrop`/`cropRect` 等能力；本次也没有审计的子域不能断言不存在。
@@ -289,6 +291,33 @@
 | I-20 | ⑥ ImagePro | 批量水印预设目录包导出/导入（图片资产受管） | 水印预设仅本机 DiskStore 含绝对 imagePath；复用 I-11 pack 模式，新增目录包/schema/资产哈希/冲突/撤销 | 已发版（v0.9.49，2026-12-22；§16） |
 | O-22 | ⑦ 办公能力 | XLSX 工作表隐藏/取消隐藏与可见性保护 | O-19 SheetRef 无 visibility；Reader/Viewer 全显示且默认选 ordinal；需 last-visible 保护/state 保持/Writer 不丢 | 已发版（v0.9.49，2026-12-22；§16） |
 | P-21 | ⑧ 运营能力 | 运营日历到期提醒/免打扰/每日去重 | `PromotionCalendar.todayQueue` 已有但无提醒；通知基础设施已有但未接入；需本地 config/state、点击路由、去重 | 已发版（v0.9.49，2026-12-22；§16） |
+
+### 2.14 2026-12-22 调研补充候选（v0.9.50 规划部分取项）
+
+> **来源**：2026-12-22 对 ego lite（开源 CLI/运行时与官方文档）及国内主流跨境电商/外贸浏览器（紫鸟、跨境卫士、飞跨、站斧、稳卖/原牛卖及通用指纹浏览器）的公开资料桌面调研。只取与 Desire 主线（macOS 原生浏览器 + 内置 Agent 工作台）相合的通用做法；**不进入跨境电商防关联/多账号店铺 SaaS 赛道**，不新增同步域，不引入 Chromium 内核，不做代理/IP 资源运营、指纹伪装或店铺账号管控。候补不是交付承诺，进入版本前仍须按 §0 重新 grep/读码取证。
+>
+> **已核实存在、不重复立项**：`runToolChain` 单次调用多步（最多 10 步、变量、后台 job；`BrowserToolProvider+Chain.swift`）；`PageObservationCache` 快照短窗复用（TTL 8s，副作用动作/导航失效）；`getPageSnapshot` 支持 maxChars/maxElements/refresh/frame 与可见元素 `eN` ref（`BrowserToolProvider+Definitions.swift:14-21`、`dom-tools.js:324+`）；标签级接管锁与 Peek 交还/回放（`PeekCenter.swift:18-62,64+`、`PeekReplayCore.swift`）；审批、待批快照、审批策略与审批历史审计（`AgentApproval.swift:15-30`、`ApprovalPolicy.swift`、`ApprovalHistoryAuditCore`）；技能沉淀/契约/导入/历史/效果报告（`SkillDistill.swift`、`SkillContractCore.swift`、A-06/A-08/A-09/A-15）；定时任务/工作流配置历史与迁移（W-15/W-16/W-19/W-20/W-21）。不重复造第二套。
+
+| 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
+|---|---|---|---|---|
+| F-21 | ③ 融合 | Agent 任务页归属与显式交还/收尾 | `SurfaceLock` 已有标签级接管锁、`PeekCenter` 已有请求/交还/回放（`PeekCenter.swift:18-62,64+`、`PeekReplayCore.swift`），`PageObservationCache` 已在副作用/导航后失效，`AgentScheduler.tabLeases`（`AgentScheduler.swift:179-192`）只是调度租约，`WorkspaceStore`（`Features/Browsing/WorkspaceStore.swift:11+`）是用户命名窗口快照。缺口：无任务/会话级页面账本与 agent/user 归属、接管→交还显式状态、`finish({keep})` 式收尾策略。方向：复用 SurfaceLock/Peek，新增本地 Optional 任务页账本（按会话/任务 ID，手写 `decodeIfPresent`，不新增同步域/工具名）；交还后强制重观察/刷新 refs，收尾只关闭 agent 自有且未明确保留的页面，用户页永不关闭。证据：归属/状态真值表、接管期间写操作拒绝、交还后旧 ref 失效、保留/关闭计划、重启兼容、E2E `agent-task-pages` | 候补（2026-12-22 调研；未进入版本；M–L） |
+| F-22 | ③ 融合 | Snapshot 作用域与 ref 生命周期/稳定定位 | 现有 `getPageSnapshot` 支持主文档/frame、maxChars/maxElements/refresh 与 `eN` ref（`BrowserToolProvider+Definitions.swift:14-21`），`__desireSnapshot` 每次清旧 `data-desire-ref` 并重排（`dom-tools.js:324+`），深查询覆盖 open shadow DOM，`PageObservationCache` 8s 复用；缺口：无显式 `scope`（viewport/full_page/subtree root）契约，ref 无跨调用账本/失效原因与稳定 locator 唯一性提示，frame 子树不能以 ref 为根。方向：复用现有 JS 快照与缓存，补纯逻辑 scope/ref 生命周期契约与 Swift/JS 接线；仅在唯一性可证时附稳定 locator（缺失/歧义省略，不伪造）；导航/接管/副作用动作后失效；不新增浏览器引擎、不读取 value/不扩大正文暴露。证据：作用域真值表、iframe 子树、shadow DOM、陈旧 ref 拒绝、缓存/失效、E2E `page-snapshot-scope` | v0.9.50 规划已选（规划中，见 [ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md) §3；未实施） |
+| A-21 | ② Agent 基础 | 高风险写操作的变更预演与一次性审批票据 | `PendingApprovalSnapshot` 目前只存 toolName/argumentsJSON/risk/summary/siteHost/purchase/outbound/actionNotes/explanation（`AgentApproval.swift:15-30`）；审批策略/历史审计已有（`ApprovalPolicy.swift`、`ApprovalHistoryAuditCore`），DPP 侧已有 planHash/一次性票据模式（`DPPActionApprovals.swift`、`MemoryImportPlanCore.swift:157+`）。缺口：通用写工具审批前无结构化「对象/字段/旧值/新值/依据」预览，无统一 planHash 绑定与 stale/复用拒绝。方向：`ActionPlanPreviewCore` + Optional 审批快照 plan 字段（手写 `decodeIfPresent`），先接 workflow/定时任务/技能/记忆等 3–4 个高价值写入口，敏感值脱敏；确认后执行前校验 planHash/stale/一次有效，拒绝零写。证据：旧新差异/敏感不泄/planHash 过期与复用/拒绝零写/审批历史回执、E2E `approval-change-preview` | v0.9.50 规划已选（P0 旗舰；规划中，见 [ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md) §2；未实施） |
+| B-23 | ① 浏览器基础 | `desire` CLI 版本匹配 Skill 指南与只读能力清单 | 现有 `desire` CLI 只有 open/search/internal/version/install-cli + 显式 opt-in socket 的 status/tabs/navigate（`DesireCLI/main.swift`、`Features/CLIControl/CLIContractCore.swift`），无按安装版本打印的使用指南/能力清单或 `desire skill` 入口。方向：复用 B-21 版本/路径解析与打包，新增 `desire skill`（打印与当前 app/CLI 同源、同版本的指南；输出与包内指南字节一致）与 `desire help --json` 命令/能力 schema；不读页面正文/不执行 JS/不写文件/不开 TCP、不自动安装/不改 PATH，仅沿用显式 opt-in 控制面。证据：版本/构建从伴生 app 读取、指南字节一致、旧 launcher 缺命令提示升级、错误参数退出码、CLI 契约/E2E `desire-cli-skill` | v0.9.50 规划已选（规划中，见 [ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md) §1；未实施） |
+
+### 2.15 v0.9.50 规划新增候选（2026-12-22）
+
+> 正式规划稿 [ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md)（**规划中，未实施**；基线 `main` `5d15d034`，v0.9.49 已发版）。八主题八项《审得明 · 查得准 · 改得稳》：§2.14 取 B-23/A-21/F-22，本表新增 W-22/V-22/I-21/O-23/P-22；F-21 保留候补。⑪ DPP 无变更、⑫ Website 无改版、⑬ 无 Rust。本表为规划取项与新增候补登记，不预占实现。
+
+| 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
+|---|---|---|---|---|
+| W-22 | ④ 自动化 | 定时任务/工作流时区编辑与批量偏移 | `ScheduledTask.timeZone`/`TaskCalendar`/`setTimeZone` 与 `/agent/tasks/timezone` 已有（`AgentScheduler.swift:74-76,1747,1870-1875`、`TaskCalendar.swift:9-26`），但 `WorkflowScheduleSheet.swift:4-17,150-157` 无时区 UI 且下次运行固定 local；`AgentTasksView.swift:1283-1291` 只读徽标。方向：WorkflowScheduleSheet/任务卡时区编辑 + 选中任务批量改区/分钟偏移预览/应用/内存 undo；不新增工具名（`scheduleWorkflow` 扩可选 `timeZone`） | v0.9.50 规划已选（规划中，§4；未实施） |
+| V-22 | ⑤ VideoPro | 全局调色 Look 库 | `TimelineCore.ColorLook` 仅 `project.colorLooks`（`ColorLookCore.swift:5-45`、`VideoEditorStore.swift:946-1006`、`ColorLookSheet.swift:15-35`）；跨工程迁移包已有（`VideoColorLookPackCore.swift:5-55`）但无本机全局库。方向：全局库 ≤100 条本地持久化、保存当前 clip/工程 Look、应用当前选择一步 undo、复制到工程、LUT 健康门禁 | v0.9.50 规划已选（规划中，§5；未实施） |
+| I-21 | ⑥ ImagePro | 统一预设包 schema v2（并入水印预设与资产） | v1 通用包 `ImagePresetPackCore.swift:7-33,100-132`（单 JSON、四段、300 上限）与 v1 水印目录包 `ImageWatermarkPresetPackCore.swift:5-45`/`ImageWatermarkPresetPackService.swift:330-440` 并存。方向：目录包 `desire-image-presets/2`（adjust/export/text/brush/watermark + images），读兼容两类 v1，统一预览/冲突/应用/撤销/资产回滚；保留旧端点行为 | v0.9.50 规划已选（规划中，§6；未实施） |
+| O-23 | ⑦ 办公能力 | XLSX 工作表改名跨表公式安全重写 | `XLSXSheetStructureCore.rename` 见引用即 `.formulaReference` 拒绝（`XLSXSheetStructureCore.swift:213-253,310-340`）；Service 已有 unzip/repack/verify/Office backup（`XLSXSheetStructureService.swift:77-175,273-332`）。方向：手写公式 tokenizer（普通/共享/数组、definedName、表公式、CF/DV；字符串/外部引用不碰；3D/引号规范化）；图表/透视/不支持结构 `formula-unsupported` 零写拒绝 | v0.9.50 规划已选（规划中，§7；未实施） |
+| P-22 | ⑧ 运营能力 | 运营提醒多时段与星期选择 | 当前 `PromotionReminderCore.Config` 单 hour/minute、State 每日一次（`PromotionReminderCore.swift:5-45,117-144`）、`PromotionReminderSheet.swift:7-115` 单时间；通知 identifier 按 dayKey（`ProactiveNotificationStore.swift:77-118`）。方向：≤4 时段 + weekday mask + v1 迁移 + 每 `dayKey#slotID` 去重 + 只评估最新已到时段防补发风暴 + 走既有通知闸 | v0.9.50 规划已选（规划中，§8；未实施） |
+
+
 
 ## 3. 建议的后续阶段与候选主题（相对阶段，不预占版本号）
 

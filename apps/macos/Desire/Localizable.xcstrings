@@ -230300,6 +230300,182 @@
           }
         }
       }
+    },
+    "Schedule bookmark checks and find every draft": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule bookmark checks and find every draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划书签检查并集中查找草稿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程書籤檢查並集中尋找草稿"
+          }
+        }
+      }
+    },
+    "Bookmark health can run once a day or week while Desire is open and export a self-verifying JSON report without touching bookmarks. Agent drafts and queued messages now live in one searchable center with safe discard for inactive conversations.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark health can run once a day or week while Desire is open and export a self-verifying JSON report without touching bookmarks. Agent drafts and queued messages now live in one searchable center with safe discard for inactive conversations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签健康可在 Desire 运行期间每日或每周检查一次，并导出不修改书签的自校验 JSON 报告。Agent 草稿与排队消息集中在一个可搜索的草稿中心，可安全丢弃非活跃会话中的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤健康可在 Desire 執行期間每日或每週檢查一次，並匯出不移除書籤的自校驗 JSON 報告。Agent 草稿與佇列訊息集中在一個可搜尋的草稿中心，可安全捨棄非使用中工作階段的內容。"
+          }
+        }
+      }
+    },
+    "Tune adapter updates and every workflow schedule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tune adapter updates and every workflow schedule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整适配器更新与所有工作流周期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "調整適配器更新與所有工作流程週期"
+          }
+        }
+      }
+    },
+    "Ignore a specific DPP adapter update, manage trusted publisher keys and version pins, and clear ignored updates anytime. Workflow schedules now edit minutes, daily, weekly, monthly and one-time runs without losing triggers or task identity.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignore a specific DPP adapter update, manage trusted publisher keys and version pins, and clear ignored updates anytime. Workflow schedules now edit minutes, daily, weekly, monthly and one-time runs without losing triggers or task identity."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可忽略某个 DPP 适配器更新、管理受信任发布者公钥与版本钉住，并随时清除忽略项。工作流计划现可编辑分钟间隔、每日、每周、每月与一次性周期，且不丢失触发器或任务身份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可略過某個 DPP 適配器更新、管理受信任發佈者公鑰與版本釘住，並隨時清除略過項目。工作流程排程現可編輯分鐘間隔、每日、每週、每月與一次性週期，且不遺失觸發器或任務身分。"
+          }
+        }
+      }
+    },
+    "Batch color looks and carry watermark presets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch color looks and carry watermark presets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量套用调色 Look 并迁移水印预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次套用調色 Look 並移轉浮水印預設"
+          }
+        }
+      }
+    },
+    "Apply a project color Look to multiple selected video clips in one undo step while skipping text and audio. Watermark presets export and import as a portable pack with managed image assets, conflict previews and one-step undo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply a project color Look to multiple selected video clips in one undo step while skipping text and audio. Watermark presets export and import as a portable pack with managed image assets, conflict previews and one-step undo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可将工程调色 Look 一次套用到多个选中视频片段，跳过文字与音频，并可一步撤销。水印预设可导出/导入为带受管图片资产的可移植包，支持冲突预览与一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可將專案調色 Look 一次套用到多個選取視訊片段，略過文字與音訊，並可一步復原。浮水印預設可匯出/匯入為帶受管圖片資產的可攜帶套件，支援衝突預覽與一步復原。"
+          }
+        }
+      }
+    },
+    "Hide XLSX worksheets and get calendar reminders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide XLSX worksheets and get calendar reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏 XLSX 工作表并获得日历提醒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏 XLSX 工作表並取得日曆提醒"
+          }
+        }
+      }
+    },
+    "Spreadsheet viewers hide and unhide worksheets while keeping at least one visible and preserving visibility through edits. Operations calendars can send one daily reminder with quiet-hours and notification-budget respect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spreadsheet viewers hide and unhide worksheets while keeping at least one visible and preserving visibility through edits. Operations calendars can send one daily reminder with quiet-hours and notification-budget respect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格查看器可隐藏/取消隐藏工作表，始终保留至少一张可见表并在编辑中保持可见性。运营日历可发送每日提醒，并遵守免打扰时段与通知预算。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格檢視器可隱藏/取消隱藏工作表，始終保留至少一張可見表並在編輯中維持可見性。營運日曆可傳送每日提醒，並遵守勿擾時段與通知預算。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

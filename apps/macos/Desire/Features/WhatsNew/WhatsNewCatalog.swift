@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.49", highlights: [
+            .init(icon: "calendar.badge.clock",
+                  title: String(localized: "Schedule bookmark checks and find every draft"),
+                  detail: String(localized: "Bookmark health can run once a day or week while Desire is open and export a self-verifying JSON report without touching bookmarks. Agent drafts and queued messages now live in one searchable center with safe discard for inactive conversations.")),
+            .init(icon: "lock.shield",
+                  title: String(localized: "Tune adapter updates and every workflow schedule"),
+                  detail: String(localized: "Ignore a specific DPP adapter update, manage trusted publisher keys and version pins, and clear ignored updates anytime. Workflow schedules now edit minutes, daily, weekly, monthly and one-time runs without losing triggers or task identity.")),
+            .init(icon: "paintpalette",
+                  title: String(localized: "Batch color looks and carry watermark presets"),
+                  detail: String(localized: "Apply a project color Look to multiple selected video clips in one undo step while skipping text and audio. Watermark presets export and import as a portable pack with managed image assets, conflict previews and one-step undo.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Hide XLSX worksheets and get calendar reminders"),
+                  detail: String(localized: "Spreadsheet viewers hide and unhide worksheets while keeping at least one visible and preserving visibility through edits. Operations calendars can send one daily reminder with quiet-hours and notification-budget respect.")),
+        ]),
         .init(version: "0.9.48", highlights: [
             .init(icon: "arrow.triangle.2.circlepath",
                   title: String(localized: "Batch bookmark redirects and restore unfinished agent drafts"),

@@ -1005,6 +1005,35 @@ final class VideoEditorStore: ObservableObject {
         }
     }
 
+    /// 全局 Look 库直接套用 grade（v0.9.50 V-22）：与工程内批量 Look 同语义，一步 undo。
+    @discardableResult
+    func applyGlobalColorLookGrade(_ grade: TimelineCore.ColorGrade, clipIDs: [UUID]? = nil)
+        -> Result<ColorLookBatchCore.Outcome, VideoLookLibraryCore.Failure> {
+        let targets = clipIDs ?? effectiveSelection
+        switch ColorLookBatchCore.apply(project: project, grade: grade, targetIDs: targets) {
+        case .failure(let failure):
+            switch failure {
+            case .lookNotFound: return .failure(.lookNotFound)
+            case .clipNotFound: return .failure(.invalidInput)
+            case .noTargets, .noEligibleTargets: return .failure(.invalidInput)
+            }
+        case .success(let outcome):
+            if outcome.changed > 0 { commit(outcome.project) }
+            return .success(outcome)
+        }
+    }
+
+    /// 把全局 Look 复制为当前工程 Look（v0.9.50 V-22）：新 ID、唯一名、遵守 50 条上限。
+    @discardableResult
+    func copyGlobalColorLookToProject(_ look: TimelineCore.ColorLook) -> Result<TimelineCore.ColorLook, VideoLookLibraryCore.Failure> {
+        switch VideoLookLibraryCore.copyToProject(look, project: project) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let pair):
+            commit(pair.project)
+            return .success(pair.look)
+        }
+    }
+
     // MARK: - 绿幕（v0.9.5 件 5-1）
 
     /// 整组写入绿幕参数（nil / enabled=false = 关闭）。

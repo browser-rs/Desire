@@ -33,6 +33,12 @@ nonisolated enum ColorLookBatchCore {
               let look = looks.first(where: { $0.id == lookID }) else {
             return .failure(.lookNotFound)
         }
+        return apply(project: project, grade: look.grade, targetIDs: targetIDs)
+    }
+
+    /// v0.9.50 V-22：直接按一套 grade 批量应用（全局库 Look 不先写入工程）。
+    static func apply(project: TimelineCore.Project, grade: TimelineCore.ColorGrade,
+                      targetIDs: [UUID]) -> Result<Outcome, Failure> {
         var seen = Set<UUID>()
         let ordered: [UUID] = targetIDs.filter { seen.insert($0).inserted }
         guard !ordered.isEmpty else { return .failure(.noTargets) }
@@ -49,7 +55,7 @@ nonisolated enum ColorLookBatchCore {
             }
         }
         guard !eligible.isEmpty else { return .failure(.noEligibleTargets) }
-        let targetGrade = TimelineCore.ColorGrade.normalize(look.grade)
+        let targetGrade = TimelineCore.ColorGrade.normalize(grade)
         var updated = project
         var applied: [UUID] = []
         var unchanged: [UUID] = []
@@ -59,7 +65,7 @@ nonisolated enum ColorLookBatchCore {
                 unchanged.append(item.id)
                 continue
             }
-            guard let next = TimelineCore.setColorGrade(updated, clipID: item.id, grade: look.grade) else {
+            guard let next = TimelineCore.setColorGrade(updated, clipID: item.id, grade: grade) else {
                 return .failure(.clipNotFound(item.id))
             }
             updated = next

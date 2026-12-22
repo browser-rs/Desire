@@ -5,8 +5,9 @@ extension Notification.Name {
     static let openPromotionCalendar = Notification.Name("desire.openPromotionCalendar")
 }
 
-/// 运营日历提醒 Store（v0.9.49 P-21）：本地配置/状态、60s tick、每日一次、
-/// 走 ProactiveNotificationStore 免打扰/预算/脱敏闸；不发布/不改期/不联网。
+/// 运营日历提醒 Store（v0.9.49 P-21，v0.9.50 P-22 多时段/星期）：
+/// 本地配置/状态、60s tick、每时段每日一次、走 ProactiveNotificationStore
+/// 免打扰/预算/脱敏闸；不发布/不改期/不联网。
 @MainActor
 final class PromotionReminderStore: ObservableObject {
     static let shared = PromotionReminderStore()
@@ -48,15 +49,13 @@ final class PromotionReminderStore: ObservableObject {
         timer = nil
     }
 
-    @discardableResult
-    func updateConfig(enabled: Bool? = nil, hour: Int? = nil, minute: Int? = nil)
+    private func applyConfig(_ candidate: PromotionReminderCore.Config)
         -> Result<PromotionReminderCore.Config, PromotionReminderCore.Failure> {
-        let candidate = PromotionReminderCore.Config(
-            enabled: enabled ?? config.enabled,
-            hour: hour ?? config.hour,
-            minute: minute ?? config.minute)
+        if let failure = PromotionReminderCore.validate(config: candidate) {
+            return .failure(failure)
+        }
         guard let normalized = PromotionReminderCore.normalized(candidate) else {
-            return .failure(.invalidTime)
+            return .failure(.invalidInput)
         }
         config = normalized
         if let data = PromotionReminderCore.encodeConfig(normalized) {
@@ -70,34 +69,70 @@ final class PromotionReminderStore: ObservableObject {
         return .success(normalized)
     }
 
+    /// v0.9.50 P-22：显式多时段 + 星期掩码。
     @discardableResult
-    func runIfDue(now: Date = Date(), forceTime: Bool = false) -> String {
-        let decision = PromotionReminderCore.decide(
-            config: config, state: state,
-            entries: PromotionCalendar.entries(posts: PromotionStore.shared.posts,
-                                              campaigns: PromotionStore.shared.campaigns,
-                                              now: now),
-            now: now, forceTime: forceTime)
+    func updateConfig(enabled: Bool, slots: [PromotionReminderCore.Slot],
+                      weekdays: [Int]) -> Result<PromotionReminderCore.Config, PromotionReminderCore.Failure> {
+        applyConfig(.init(enabled: enabled, slots: slots, weekdays: weekdays))
+    }
+
+    /// v0.9.49 兼容：单时段配置（桥旧参数/旧调用）；生成单时段全星期配置。
+    @discardableResult
+    func updateConfig(enabled: Bool? = nil, hour: Int? = nil, minute: Int? = nil)
+        -> Result<PromotionReminderCore.Config, PromotionReminderCore.Failure> {
+        let candidate = PromotionReminderCore.Config(
+            enabled: enabled ?? config.enabled,
+            hour: hour ?? config.hour,
+            minute: minute ?? config.minute)
+        return applyConfig(candidate)
+    }
+
+    @discardableResult
+    func runIfDue(now: Date = Date(), forceTime: Bool = false,
+                  forcedSlotID: String? = nil) -> String {
+        let day = PromotionReminderCore.dayKey(now)
+        var working = PromotionReminderCore.prunedState(state, day: day)
+        if working.handledSlotKeys != state.handledSlotKeys {
+            state = working
+            persistState()
+        }
+        let entries = PromotionCalendar.entries(posts: PromotionStore.shared.posts,
+                                                campaigns: PromotionStore.shared.campaigns,
+                                                now: now)
+        let decision = PromotionReminderCore.decideForSlot(
+            config: config, state: working, entries: entries,
+            now: now, forceTime: forceTime, forcedSlotID: forcedSlotID)
         switch decision {
         case .skipped(let reason):
             lastOutcome = reason
             return reason
-        case .empty(let summary):
+        case .empty(let summary, let slot):
             lastSummary = summary
-            state = PromotionReminderCore.markedEvaluated(
-                state, day: summary.dayKey, outcome: "empty", now: now)
+            let day = summary.dayKey
+            let handled = PromotionReminderCore.handledKeys(working, day: day, config: config)
+                .union(PromotionReminderCore.keysThrough(config: config, selected: slot, day: day))
+            working.lastEvaluatedDay = day
+            working.lastOutcome = "empty"
+            working.lastFiredAt = now
+            working.handledSlotKeys = Array(handled).sorted()
+            state = working
             persistState()
             lastOutcome = "empty"
             return "empty"
-        case .notify(let summary):
+        case .notify(let summary, let slot):
             lastSummary = summary
             let body = Self.body(for: summary, now: now)
             let delivery = ProactiveNotificationStore.shared.deliverPromotionReminder(
                 title: String(localized: "Operations calendar reminder"),
-                body: body, dayKey: summary.dayKey)
-            var nextState = PromotionReminderCore.markedDelivered(state, day: summary.dayKey, now: now)
-            nextState.lastOutcome = delivery
-            state = nextState
+                body: body, dayKey: summary.dayKey, slotID: slot.id)
+            let handled = PromotionReminderCore.handledKeys(working, day: summary.dayKey, config: config)
+                .union(PromotionReminderCore.keysThrough(config: config, selected: slot, day: summary.dayKey))
+            working.lastEvaluatedDay = summary.dayKey
+            working.lastDeliveredDay = summary.dayKey
+            working.lastOutcome = delivery
+            working.lastFiredAt = now
+            working.handledSlotKeys = Array(handled).sorted()
+            state = working
             persistState()
             lastOutcome = delivery
             return "notified"
@@ -122,4 +157,22 @@ final class PromotionReminderStore: ObservableObject {
         }
         return lines.joined(separator: "\n")
     }
+
+    #if DEBUG
+    /// E2E：清空状态（可选清配置）以验证多时段/迁移。
+    func resetForTesting(clearConfig: Bool = false) {
+        let day = PromotionReminderCore.dayKey(Date())
+        state = PromotionReminderCore.prunedState(.init(), day: day)
+        persistState()
+        lastSummary = nil
+        lastOutcome = nil
+        if clearConfig {
+            config = PromotionReminderCore.Config()
+            if let data = PromotionReminderCore.encodeConfig(config) {
+                AppPrefs.defaults.set(data, forKey: Self.configKey)
+            }
+            cancelTimer()
+        }
+    }
+    #endif
 }

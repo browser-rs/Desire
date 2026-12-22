@@ -74,11 +74,12 @@ final class ProactiveNotificationStore: ObservableObject {
     /// 运营日历提醒（v0.9.49 P-21）：走同一 admit/免打扰/预算/脱敏闸与通知历史；
     /// 固定 identifier 按天去重；点击路由到运营工作台日历。
     @discardableResult
-    func deliverPromotionReminder(title: String, body: String, dayKey: String) -> String {
+    func deliverPromotionReminder(title: String, body: String, dayKey: String,
+                                  slotID: String? = nil) -> String {
         let safeBody = policy.previewsRedacted
             ? String(localized: "Open Desire for details.") : body
         if admit(title: title, body: safeBody, tier: .routine) {
-            deliverPromotionNow(title: title, body: safeBody, dayKey: dayKey)
+            deliverPromotionNow(title: title, body: safeBody, dayKey: dayKey, slotID: slotID)
             NotificationHistoryStore.shared.record(
                 title: title, body: safeBody, tier: NotificationTier.routine.rawValue,
                 outcome: "delivered", source: "promotion")
@@ -92,16 +93,17 @@ final class ProactiveNotificationStore: ObservableObject {
         }
     }
 
-    private func deliverPromotionNow(title: String, body: String, dayKey: String) {
+    private func deliverPromotionNow(title: String, body: String, dayKey: String,
+                                     slotID: String?) {
         Self.registerCategoriesIfNeeded()
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional:
-                Self.postPromotion(title: title, body: body, dayKey: dayKey)
+                Self.postPromotion(title: title, body: body, dayKey: dayKey, slotID: slotID)
             case .notDetermined:
                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, _ in
                     guard granted else { return }
-                    Self.postPromotion(title: title, body: body, dayKey: dayKey)
+                    Self.postPromotion(title: title, body: body, dayKey: dayKey, slotID: slotID)
                 }
             default:
                 break
@@ -109,13 +111,20 @@ final class ProactiveNotificationStore: ObservableObject {
         }
     }
 
-    private nonisolated static func postPromotion(title: String, body: String, dayKey: String) {
+    private nonisolated static func postPromotion(title: String, body: String, dayKey: String,
+                                                  slotID: String?) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.userInfo = ["deepLink": "promotion.calendar"]
+        let cleanSlot = (slotID ?? "").unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_" }
+            .map(String.init).joined()
+        let identifier = cleanSlot.isEmpty
+            ? "desire.promotion.reminder.\(dayKey)"
+            : "desire.promotion.reminder.\(dayKey).\(cleanSlot)"
         UNUserNotificationCenter.current().add(UNNotificationRequest(
-            identifier: "desire.promotion.reminder.\(dayKey)", content: content, trigger: nil))
+            identifier: identifier, content: content, trigger: nil))
     }
 
     /// 通知闸：锁屏 → 进摘要（解锁后摘要在下次 tick 或手动 flush 时补推，v0.8.80 批 6）；

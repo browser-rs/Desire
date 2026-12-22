@@ -419,12 +419,17 @@ extension AutomationServer {
             "lastEvaluatedDay": store.state.lastEvaluatedDay ?? NSNull(),
             "lastDeliveredDay": store.state.lastDeliveredDay ?? NSNull(),
             "lastOutcome": store.state.lastOutcome ?? NSNull(),
+            "handledSlotKeys": store.state.handledSlotKeys ?? [],
         ]
         if let fired = store.state.lastFiredAt {
             state["lastFiredAt"] = fired.timeIntervalSince1970
         }
+        let slots: [[String: Any]] = cfg.slots.map {
+            ["id": $0.id, "hour": $0.hour, "minute": $0.minute]
+        }
         return ["ok": true,
-                "config": ["enabled": cfg.enabled, "hour": cfg.hour, "minute": cfg.minute],
+                "config": ["enabled": cfg.enabled, "hour": cfg.hour, "minute": cfg.minute,
+                           "slots": slots, "weekdays": cfg.weekdays],
                 "state": state,
                 "todayDue": queue.count,
                 "todayOverdue": queue.filter(\.overdue).count,
@@ -435,9 +440,41 @@ extension AutomationServer {
         let store = PromotionReminderStore.shared
         let current = store.config
         let enabled = body["enabled"] as? Bool ?? current.enabled
-        let hour = body["hour"] as? Int ?? current.hour
-        let minute = body["minute"] as? Int ?? current.minute
-        switch store.updateConfig(enabled: enabled, hour: hour, minute: minute) {
+        let result: Result<PromotionReminderCore.Config, PromotionReminderCore.Failure>
+        if body["slots"] != nil || body["weekdays"] != nil {
+            var slots = current.slots
+            if let rawSlots = body["slots"] {
+                guard let array = rawSlots as? [[String: Any]] else {
+                    return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+                }
+                var parsed: [PromotionReminderCore.Slot] = []
+                for row in array {
+                    guard let h = row["hour"] as? Int, let m = row["minute"] as? Int else {
+                        return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+                    }
+                    let id = (row["id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                        ?? PromotionReminderCore.Slot(hour: h, minute: m).id
+                    parsed.append(PromotionReminderCore.Slot(id: id, hour: h, minute: m))
+                }
+                slots = parsed
+            }
+            var weekdays = current.weekdays
+            if let rawDays = body["weekdays"] {
+                guard let array = rawDays as? [Int] else {
+                    return ["ok": false, "code": "invalid-weekday", "error": "Error: invalid-weekday"]
+                }
+                weekdays = array
+            }
+            result = store.updateConfig(enabled: enabled, slots: slots, weekdays: weekdays)
+        } else if body["hour"] != nil || body["minute"] != nil {
+            let hour = body["hour"] as? Int ?? current.hour
+            let minute = body["minute"] as? Int ?? current.minute
+            result = store.updateConfig(enabled: enabled, hour: hour, minute: minute)
+        } else {
+            result = store.updateConfig(enabled: enabled, slots: current.slots,
+                                        weekdays: current.weekdays)
+        }
+        switch result {
         case .failure(let failure):
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)",
                     "message": failure.message]
@@ -447,7 +484,8 @@ extension AutomationServer {
         var payload = promotionRemindersState()
         payload["ok"] = true
         if body["runNow"] as? Bool == true {
-            let outcome = store.runIfDue(forceTime: body["forceTime"] as? Bool ?? false)
+            let outcome = store.runIfDue(forceTime: body["forceTime"] as? Bool ?? false,
+                                         forcedSlotID: body["slotID"] as? String)
             payload["runOutcome"] = outcome
             let updated = promotionRemindersState()
             for (k, v) in updated where k != "ok" { payload[k] = v }
@@ -466,7 +504,8 @@ extension AutomationServer {
         } else if let text = body["now"] as? String, let parsed = Double(text) {
             now = Date(timeIntervalSince1970: parsed)
         }
-        let outcome = store.runIfDue(now: now, forceTime: body["force"] as? Bool ?? true)
+        let outcome = store.runIfDue(now: now, forceTime: body["force"] as? Bool ?? true,
+                                     forcedSlotID: body["slotID"] as? String)
         var payload = promotionRemindersState()
         payload["runOutcome"] = outcome
         return payload
@@ -496,9 +535,9 @@ extension AutomationServer {
         ep("POST", "/image/batch-watermark/presets/preview", "Read-only preview of a watermark preset pack with conflict policy (v0.9.49 I-20; planID/TTL/hash)", params: ["packURL:string", "policy?:rename|skip|replace"], example: #"-d '{"packURL":"/tmp/DesireWatermarkPresetPack-…","policy":"rename"}'"#)
         ep("POST", "/image/batch-watermark/presets/apply", "Apply a previewed watermark preset pack (v0.9.49 I-20; replace needs confirmReplace, one-step undo)", params: ["planID:uuid", "planHash:string", "confirmReplace?:bool"], example: #"-d '{"planID":"<uuid>","planHash":"<sha256>"}'"#)
         ep("POST", "/image/batch-watermark/presets/undo", "Undo the last applied watermark preset pack (v0.9.49 I-20; restores presets, cleans new unreferenced assets)", example: "-d '{}'")
-        ep("GET", "/promotion/reminders", "Operations calendar reminder config/state and today counts (v0.9.49 P-21; no titles)", example: "…/promotion/reminders")
-        ep("POST", "/promotion/reminders", "Configure operations calendar daily reminder and optionally run now (v0.9.49 P-21; respects notification gate)", params: ["enabled?:bool", "hour?:int", "minute?:int", "runNow?:bool", "forceTime?:bool"], example: #"-d '{"enabled":true,"hour":9,"minute":0}'"#)
-        ep("POST", "/diag/promotion-reminder/evaluate", "DEBUG-only: evaluate reminder at an injected time (v0.9.49 P-21 E2E; forceTime defaults true)", params: ["now?:epoch", "force?:bool"], example: #"-d '{"now":1790000000}'"#)
+        ep("GET", "/promotion/reminders", "Operations calendar reminder config/state (v0.9.49 P-21 / v0.9.50 P-22 slots/weekdays; no titles)", example: "…/promotion/reminders")
+        ep("POST", "/promotion/reminders", "Configure operations calendar reminder: slots≤4 + weekdays 1=Sun…7=Sat (v0.9.50 P-22) or legacy hour/minute; optionally run now; respects notification gate", params: ["enabled?:bool", "slots?:[{id?,hour,minute}]", "weekdays?:[int]", "hour?:int", "minute?:int", "runNow?:bool", "forceTime?:bool", "slotID?:string"], example: #"-d '{"enabled":true,"slots":[{"hour":9,"minute":0},{"hour":18,"minute":0}],"weekdays":[2,3,4,5,6]}'"#)
+        ep("POST", "/diag/promotion-reminder/evaluate", "DEBUG-only: evaluate reminder at an injected time (v0.9.49 P-21 / v0.9.50 P-22 slotID; forceTime defaults true)", params: ["now?:epoch", "force?:bool", "slotID?:string"], example: #"-d '{"now":1790000000,"slotID":"<slotID>"}'"#)
         return eps
     }
 }

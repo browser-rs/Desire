@@ -151,3 +151,10 @@ v0.9.30 起 XLSX 冻结窗格四区已在查看器实际显示（v0.9.24 起查�
 - 读取 CSV/TSV 时检测并保留方言：分隔符（首行引号外 `, ; \t` 最多者）、编码（UTF-8 BOM / UTF-8 / GB18030 回退）、UTF-8 BOM 标记、换行风格（CRLF/LF/CR 多数者）与末尾换行；`SpreadsheetTextDialectCore` 为 Foundation-only 公用实现（进 harness）。
 - 查看器保存时在创建 `.bak` **之前**按读取方言重新编码整表（同 RFC 4180 转义、原分隔符/编码/BOM/换行/末尾换行）；目标编码无法表示内容（如 GB18030 遇到不可编码码点）时拒绝保存、flash 本地化提示，且零写：不创建/替换 `.bak`、不改源文件。成功写入用 Data 原子替换并保留 `.bak` 原始字节。
 - `GET /spreadsheet` 对 CSV/TSV 返回 `textDialect` 摘要；`POST /spreadsheet/panes/action action:"save"` 返回 `saved`/`dialect`/`summary`，拒绝时 `{ok:false,code:"encoding-unsupported"}`；xlsx 写回/批处理/Agent 默认输出格式不变。
+
+
+## v0.9.50 O-23 工作表改名跨表公式安全重写
+
+- `.xlsx` 工作表改名不再因公式引用直接拒绝：`XLSXFormulaRewriteCore` 手写公式 tokenizer 重写 worksheet `<f>`（普通/共享主公式/数组/数据表）、条件格式/数据验证 `<formula*>`、workbook `<definedName>`、table `<calculatedColumnFormula>/<totalsRowFormula>` 中的本工作簿旧表引用；支持带引号/撇号/大小写/3D range，规范输出单引号形式。
+- 字符串字面量与外部工作簿引用不重写；图表/透视缓存/外部链接等不支持公式载体若含旧表引用即 `formula-unsupported` 零写拒绝；坏语法 `formula-syntax`、超上限 `formula-rewrite-limit`。
+- 重写后移除 `calcChain.xml` 并置 `fullCalcOnLoad`；原地写沿用 OfficeBackupHistoryService 备份/回滚，另存不覆盖且先临时目录 `zip`/`unzip -t`/独立回读校验；删除工作表仍对公式引用拒绝（`formula-reference`）。表格/绘图/其他格式不变。

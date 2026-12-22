@@ -230476,6 +230476,1910 @@
           }
         }
       }
+    },
+    " — no changes were made.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " — 未做任何更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " — 未做任何更改。"
+          }
+        }
+      }
+    },
+    "A LUT file is larger than 4 MB.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LUT 文件大于 4 MB。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LUT 文件大於 4 MB。"
+          }
+        }
+      }
+    },
+    "A Look name is required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写 Look 名称。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請填寫 Look 名稱。"
+          }
+        }
+      }
+    },
+    "A global Look already uses that name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局 Look 库已有同名 Look。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局 Look 庫已有同名 Look。"
+          }
+        }
+      }
+    },
+    "A parent folder is required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择一个父文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇一個父文件夾。"
+          }
+        }
+      }
+    },
+    "A preset name is invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设名称无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設名稱無效。"
+          }
+        }
+      }
+    },
+    "A preset pack path is required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择预设包路径。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇預設包路徑。"
+          }
+        }
+      }
+    },
+    "A scheduled task changed after apply; undo was not applied.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用后有定时任务发生变化，未执行撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用後有定時任務發生變化，未執行撤銷。"
+          }
+        }
+      }
+    },
+    "A scheduled task changed after preview; preview again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览后有定时任务发生变化，请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽後有定時任務發生變化，請重新預覽。"
+          }
+        }
+      }
+    },
+    "A watermark image asset cannot be decoded.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水印图片资源无法解码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水印圖片資源無法解碼。"
+          }
+        }
+      }
+    },
+    "A watermark image asset format is not supported.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持该水印图片资源格式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持該水印圖片資源格式。"
+          }
+        }
+      }
+    },
+    "A watermark image asset is missing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少水印图片资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少水印圖片資源。"
+          }
+        }
+      }
+    },
+    "A watermark image preset has no image file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水印图片预设缺少图片文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水印圖片預設缺少圖片文件。"
+          }
+        }
+      }
+    },
+    "Add at least one reminder time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少添加一个提醒时间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少添加一個提醒時間。"
+          }
+        }
+      }
+    },
+    "Add time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加時間"
+          }
+        }
+      }
+    },
+    "Add to Project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到工程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到工程"
+          }
+        }
+      }
+    },
+    "Added “%@” to this project.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将“%@”添加到当前工程。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將“%@”添加到當前工程。"
+          }
+        }
+      }
+    },
+    "Applied preset pack: %lld updated · %lld skipped; one-step Undo available.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已应用预设包：更新 %lld 项 · 跳过 %lld 项；可一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已應用預設包：更新 %lld 項 · 跳過 %lld 項；可一步撤銷。"
+          }
+        }
+      }
+    },
+    "Approve Change": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批准更改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批准更改"
+          }
+        }
+      }
+    },
+    "Change preview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变更预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變更預覽"
+          }
+        }
+      }
+    },
+    "Change time zone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改时区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改時區"
+          }
+        }
+      }
+    },
+    "Choose at least one weekday.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少选择一个星期几。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少選擇一個星期幾。"
+          }
+        }
+      }
+    },
+    "Choose valid weekdays.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择有效的星期。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇有效的星期。"
+          }
+        }
+      }
+    },
+    "Could not create the watermark asset folder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建水印资源文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法創建水印資源文件夾。"
+          }
+        }
+      }
+    },
+    "Could not encode the preset pack.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法编码预设包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法編碼預設包。"
+          }
+        }
+      }
+    },
+    "Could not save the global Look library.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存全局 Look 库。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法保存全局 Look 庫。"
+          }
+        }
+      }
+    },
+    "Daily / weekly times are read in this time zone — click to edit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日/每周时间按此时区计算 — 点击编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日/每周時間按此時區計算 — 點擊編輯"
+          }
+        }
+      }
+    },
+    "Daily, weekly and monthly times for “%@” use this zone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的每日、每周和每月时间使用此时区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的每日、每周和每月時間使用此時區。"
+          }
+        }
+      }
+    },
+    "Daily/weekly times use this zone. Currently: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日/每周时间使用此时区。当前：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日/每周時間使用此時區。當前：%@"
+          }
+        }
+      }
+    },
+    "Duplicate image content has conflicting extensions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同图片内容使用了冲突的扩展名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同圖片內容使用了衝突的擴展名。"
+          }
+        }
+      }
+    },
+    "Enter a valid IANA time zone, or leave empty for this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的 IANA 时区，留空表示使用本机时区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入有效的 IANA 時區，留空表示使用本機時區。"
+          }
+        }
+      }
+    },
+    "Export v2 Pack": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 v2 预设包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出 v2 預設包"
+          }
+        }
+      }
+    },
+    "Exported v2 preset pack: %@ · %lld preset(s) · %lld asset(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 v2 预设包：%@ · %lld 个预设 · %lld 个资源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已導出 v2 預設包：%@ · %lld 個預設 · %lld 個資源"
+          }
+        }
+      }
+    },
+    "Formula syntax could not be safely parsed: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安全解析公式语法："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法安全解析公式語法："
+          }
+        }
+      }
+    },
+    "IANA time zone (empty = this Mac)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IANA 时区（留空 = 本机）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IANA 時區（留空 = 本機）"
+          }
+        }
+      }
+    },
+    "Importing these presets would exceed a preset limit.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入这些预设将超过预设数量上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入這些預設將超過預設數量上限。"
+          }
+        }
+      }
+    },
+    "Includes adjust, export, text, brush and watermark presets plus managed watermark images. Existing folders are never overwritten.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含调整、导出、文字、画笔和水印预设及受管水印图片。不会覆盖已有文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含調整、導出、文字、畫筆和水印預設及受管水印圖片。不會覆蓋已有文件夾。"
+          }
+        }
+      }
+    },
+    "LUT invalid · apply blocked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LUT 无效 · 已阻止套用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LUT 無效 · 已阻止套用"
+          }
+        }
+      }
+    },
+    "Look names must be 1–40 characters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look 名称长度必须为 1–40 个字符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look 名稱長度必須為 1–40 個字符。"
+          }
+        }
+      }
+    },
+    "Next reminder: %@ (local time)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次提醒：%@（本地时间）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次提醒：%@（本地時間）"
+          }
+        }
+      }
+    },
+    "Next run: %@ (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次运行：%@（%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次運行：%@（%@）"
+          }
+        }
+      }
+    },
+    "Next: %@ → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次：%@ → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次：%@ → %@"
+          }
+        }
+      }
+    },
+    "No active VideoPro project.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有活动的 VideoPro 工程。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有活動的 VideoPro 工程。"
+          }
+        }
+      }
+    },
+    "No global Looks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无全局 Look"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無全局 Look"
+          }
+        }
+      }
+    },
+    "No pack selected. Choose a v2 folder, v1 watermark folder, or legacy v1 JSON file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择预设包。请选择 v2 文件夹、v1 水印文件夹或旧版 v1 JSON 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未選擇預設包。請選擇 v2 文件夾、v1 水印文件夾或舊版 v1 JSON 文件。"
+          }
+        }
+      }
+    },
+    "No selected task needs a time zone or time change.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选中的任务均无需修改时区或时间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選中的任務均無需修改時區或時間。"
+          }
+        }
+      }
+    },
+    "No shift": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不偏移"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不偏移"
+          }
+        }
+      }
+    },
+    "No upcoming reminder for the selected weekdays.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选星期暂无即将到来的提醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選星期暫無即將到來的提醒。"
+          }
+        }
+      }
+    },
+    "One v2 pack carries all preset types and managed watermark images; legacy v1 packs remain importable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个 v2 预设包可包含全部预设类型与受管水印图片；仍可导入旧版 v1 预设包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一個 v2 預設包可包含全部預設類型與受管水印圖片；仍可導入舊版 v1 預設包。"
+          }
+        }
+      }
+    },
+    "Only this call; state is rechecked before execution (120 s).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅本次调用有效；执行前会重新核验状态（120 秒）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅本次調用有效；執行前會重新核驗狀態（120 秒）。"
+          }
+        }
+      }
+    },
+    "Pick a clip with a color grade first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先选择一个带有调色的片段。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先選擇一個帶有調色的片段。"
+          }
+        }
+      }
+    },
+    "Preview changes for selected tasks, apply atomically, then undo in one step.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览所选任务的更改，原子应用，并可一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽所選任務的更改，原子應用，並可一步撤銷。"
+          }
+        }
+      }
+    },
+    "Preview: %lld update · %lld skipped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览：%lld 项更新 · %lld 项跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽：%lld 項更新 · %lld 項跳過"
+          }
+        }
+      }
+    },
+    "Remind on": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒日"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒日"
+          }
+        }
+      }
+    },
+    "Reminder enabled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用提醒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啓用提醒"
+          }
+        }
+      }
+    },
+    "Reminder times": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒時間"
+          }
+        }
+      }
+    },
+    "Reminder times must be different.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间不能重复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒時間不能重復。"
+          }
+        }
+      }
+    },
+    "Reminds you up to 4 times a day on selected weekdays while Desire is running. Respects quiet hours and notification budget. Never changes posts or publishes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Desire 运行时，按所选星期每天最多提醒 4 次。遵守免打扰时段和通知预算，绝不修改帖子或自动发布。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Desire 運行時，按所選星期每天最多提醒 4 次。遵守免打擾時段和通知預算，絕不修改帖子或自動發佈。"
+          }
+        }
+      }
+    },
+    "Rename Global Look": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名全局 Look"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名全局 Look"
+          }
+        }
+      }
+    },
+    "Resolved: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析结果：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析結果：%@"
+          }
+        }
+      }
+    },
+    "Resulting total: %lld / 380 · %lld invalid item(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果总计：%lld / 380 · %lld 个无效项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果總計：%lld / 380 · %lld 個無效項"
+          }
+        }
+      }
+    },
+    "Save Global": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到全局"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到全局"
+          }
+        }
+      }
+    },
+    "Save a non-neutral color grade as a Look.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将非中性的调色保存为 Look。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請將非中性的調色保存為 Look。"
+          }
+        }
+      }
+    },
+    "Save current clip grade to Global Library": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将当前片段调色保存到全局库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將當前片段調色保存到全局庫"
+          }
+        }
+      }
+    },
+    "Save the current clip grade to reuse it in any project.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存当前片段调色，便于在任何工程中复用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存當前片段調色，便於在任何工程中復用。"
+          }
+        }
+      }
+    },
+    "Select at least one scheduled task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少选择一个定时任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少選擇一個定時任務。"
+          }
+        }
+      }
+    },
+    "Shift local time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平移本地时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平移本地時間"
+          }
+        }
+      }
+    },
+    "Source %@ · %lld adjust · %lld export · %lld text · %lld brush · %lld watermark · %lld asset(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源 %@ · %lld 调整 · %lld 导出 · %lld 文字 · %lld 画笔 · %lld 水印 · %lld 个资源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源 %@ · %lld 調整 · %lld 導出 · %lld 文字 · %lld 畫筆 · %lld 水印 · %lld 個資源"
+          }
+        }
+      }
+    },
+    "Stored on this Mac and reusable across projects.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在本机，可跨工程复用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在本機，可跨工程復用。"
+          }
+        }
+      }
+    },
+    "Task Time Zone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务时区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務時區"
+          }
+        }
+      }
+    },
+    "The Look input is invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look 输入无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look 輸入無效。"
+          }
+        }
+      }
+    },
+    "The Look no longer exists in the global library.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该 Look 已不在全局库中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該 Look 已不在全局庫中。"
+          }
+        }
+      }
+    },
+    "The current project already has 50 Looks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前工程已有 50 个 Look。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當前工程已有 50 個 Look。"
+          }
+        }
+      }
+    },
+    "The global Look library can hold at most 100 Looks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局 Look 库最多可保存 100 个 Look。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局 Look 庫最多可保存 100 個 Look。"
+          }
+        }
+      }
+    },
+    "The pack contains an invalid image asset.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含无效的图片资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含無效的圖片資源。"
+          }
+        }
+      }
+    },
+    "The pack contains an invalid preset.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含无效的预设。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含無效的預設。"
+          }
+        }
+      }
+    },
+    "The pack contains too many image assets.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含过多图片资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含過多圖片資源。"
+          }
+        }
+      }
+    },
+    "The pack contains too many watermark presets.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含过多水印预设。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含過多水印預設。"
+          }
+        }
+      }
+    },
+    "The pack's image assets exceed the total size limit.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包的图片资源总量超过上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包的圖片資源總量超過上限。"
+          }
+        }
+      }
+    },
+    "The preset pack contains unexpected files.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含未预期的文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含未預期的文件。"
+          }
+        }
+      }
+    },
+    "The preset pack contains unexpected image assets.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含未预期的图片资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含未預期的圖片資源。"
+          }
+        }
+      }
+    },
+    "The preset pack exceeds the size limit.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包超过大小上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包超過大小上限。"
+          }
+        }
+      }
+    },
+    "The preset pack is invalid or changed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包无效或已发生变化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包無效或已發生變化。"
+          }
+        }
+      }
+    },
+    "The preset pack path is invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包路径无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包路徑無效。"
+          }
+        }
+      }
+    },
+    "The preset pack plan changed after preview.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包计划在预览后发生变化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包計劃在預覽後發生變化。"
+          }
+        }
+      }
+    },
+    "The reminder configuration is invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒配置无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒配置無效。"
+          }
+        }
+      }
+    },
+    "The schedule preview expired; preview it again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程预览已过期，请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程預覽已過期，請重新預覽。"
+          }
+        }
+      }
+    },
+    "The schedule preview is no longer available.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程预览已不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程預覽已不可用。"
+          }
+        }
+      }
+    },
+    "The schedule request is invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程请求无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程請求無效。"
+          }
+        }
+      }
+    },
+    "The selected tasks include skipped or unknown items; preview again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选中项包含被跳过或未知任务，请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選中項包含被跳過或未知任務，請重新預覽。"
+          }
+        }
+      }
+    },
+    "The workbook exceeds the safe formula rewrite limit — no changes were made.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作簿超过安全公式重写上限 — 未做任何更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作簿超過安全公式重寫上限 — 未做任何更改。"
+          }
+        }
+      }
+    },
+    "There is no recent preset pack import to undo.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可撤销的最近预设包导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可撤銷的最近預設包導入。"
+          }
+        }
+      }
+    },
+    "There is no recent schedule edit to undo.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可撤销的最近排程编辑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可撤銷的最近排程編輯。"
+          }
+        }
+      }
+    },
+    "This Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機"
+          }
+        }
+      }
+    },
+    "Time Zones & Offsets": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区与偏移"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時區與偏移"
+          }
+        }
+      }
+    },
+    "Time Zones & Offsets…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区与偏移…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時區與偏移…"
+          }
+        }
+      }
+    },
+    "Time shift must be a multiple of 5 minutes between -720 and 720.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间平移必须为 5 分钟的倍数，范围为 -720 到 720。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間平移必須為 5 分鐘的倍數，範圍為 -720 到 720。"
+          }
+        }
+      }
+    },
+    "Time zone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時區"
+          }
+        }
+      }
+    },
+    "Time zone: %@ → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区：%@ → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時區：%@ → %@"
+          }
+        }
+      }
+    },
+    "Undid import: restored %lld preset(s), removed %lld new asset(s).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤销导入：恢复 %lld 个预设，删除 %lld 个新增资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤銷導入：恢復 %lld 個預設，刪除 %lld 個新增資源。"
+          }
+        }
+      }
+    },
+    "Undid schedule changes for %lld task(s).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤销 %lld 个定时任务的排程更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤銷 %lld 個定時任務的排程更改。"
+          }
+        }
+      }
+    },
+    "Unknown conflict policy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知的冲突策略。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知的衝突策略。"
+          }
+        }
+      }
+    },
+    "Unknown zone (falls back to this Mac)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知时区（回退到本机时区）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知時區（回退到本機時區）"
+          }
+        }
+      }
+    },
+    "Unknown zone — save is blocked until fixed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知时区 — 修正前无法保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知時區 — 修正前無法保存"
+          }
+        }
+      }
+    },
+    "Unsupported formula structure: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持的公式结构："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持的公式結構："
+          }
+        }
+      }
+    },
+    "Updated %lld task(s); %lld skipped.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 %lld 个任务；跳过 %lld 个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 %lld 個任務；跳過 %lld 個。"
+          }
+        }
+      }
+    },
+    "Use at most 4 reminder times.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多使用 4 个提醒时间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多使用 4 個提醒時間。"
+          }
+        }
+      }
+    },
+    "Worksheet updated · %lld formula reference(s) rewritten": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作表已更新 · 已重写 %lld 处公式引用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作表已更新 · 已重寫 %lld 處公式引用"
+          }
+        }
+      }
+    },
+    "apply blocked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阻止套用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阻止套用"
+          }
+        }
+      }
+    },
+    "clipIDs must be an array of UUIDs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clipIDs 必须是 UUID 数组。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clipIDs 必須是 UUID 數組。"
+          }
+        }
+      }
+    },
+    "id and newName are required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 id 和 newName。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 id 和 newName。"
+          }
+        }
+      }
+    },
+    "id is required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 id。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 id。"
+          }
+        }
+      }
+    },
+    "planID and planHash are required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 planID 和 planHash。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 planID 和 planHash。"
+          }
+        }
+      }
+    },
+    "selectedTaskIDs must be an array of ids.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "selectedTaskIDs 必须是 id 数组。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "selectedTaskIDs 必須是 id 數組。"
+          }
+        }
+      }
+    },
+    "tool is required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 tool。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 tool。"
+          }
+        }
+      }
+    },
+    "undoToken is required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 undoToken。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供 undoToken。"
+          }
+        }
+      }
+    },
+    "%+d min": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%+d 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%+d 分鐘"
+          }
+        }
+      }
+    },
+    "LUT missing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 LUT"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 LUT"
+          }
+        }
+      }
+    },
+    "No live Agent session.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有活动的智能体会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有活動的智慧體會話。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

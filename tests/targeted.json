@@ -4879,6 +4879,118 @@
           "timeout": 300
         }
       ]
+    },
+    "desire-cli-skill": {
+      "what": "v0.9.50 B-23 CLI 版本匹配 Skill 指南与 help --json（guide 字节/SHA/能力 schema/退出码）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "desire-cli-skill"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-reminder-slots": {
+      "what": "v0.9.50 P-22 运营提醒多时段/星期掩码/去重/跳过",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "promotion-reminder-slots"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "schedule-timezone-batch": {
+      "what": "v0.9.50 W-22 定时任务时区+偏移批量预览/应用/撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "schedule-timezone-batch"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-colorlook-library": {
+      "what": "v0.9.50 V-22 全局调色 Look 库保存/列表/重命名/复制/删除/错误",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "video-colorlook-library"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-preset-pack-v2": {
+      "what": "v0.9.50 I-21 ImagePro 统一预设包 v2 导出/校验/预览/应用/撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "image-preset-pack-v2"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "xlsx-sheet-formula-rename": {
+      "what": "v0.9.50 O-23 XLSX 改名跨表公式重写与图表拒绝零写",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "xlsx-sheet-formula-rename"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "approval-change-preview": {
+      "what": "v0.9.50 A-21 高风险写操作变更预览/脱敏/plan-stale/桥限制",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "approval-change-preview"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "page-snapshot-scope": {
+      "what": "v0.9.50 F-22 快照 scope/代际 ref/stale/子树/locator",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0950-e2e.py",
+            "--only",
+            "page-snapshot-scope"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

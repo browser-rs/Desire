@@ -3036,12 +3036,23 @@ extension BrowserToolProvider {
                     kind: kind, value: value,
                     minIntervalSeconds: args["triggerMinIntervalSeconds"] as? Int)
             }
+            var timeZoneUpdate: ScheduleTimeZoneUpdate? = nil
+            if let rawZone = args["timeZone"] as? String {
+                switch ScheduleTimeZoneCore.validatedTimeZone(rawZone) {
+                case .failure:
+                    return Self.fail("invalid-timezone — Enter a valid IANA time zone, or omit for this Mac")
+                case .success(let zone):
+                    timeZoneUpdate = ScheduleTimeZoneUpdate(set: true, value: zone)
+                }
+            }
             guard let task = AgentScheduler.shared.scheduleWorkflow(
-                workflow, recurrence: recurrence, trigger: trigger, inputs: scheduleInputs) else {
+                workflow, recurrence: recurrence, trigger: trigger,
+                inputs: scheduleInputs, timeZoneUpdate: timeZoneUpdate) else {
                 return Self.fail("Could not schedule workflow \"\(workflow.name)\"")
             }
             let triggerNote = trigger.map { " Trigger: \($0.kind.rawValue) \($0.value)." } ?? ""
-            return "Scheduled \"\(workflow.name)\" (\(task.recurrenceText)).\(triggerNote) It replays off-screen without the model; manage in Settings → Agent → Scheduled Tasks."
+            let zoneNote = task.timeZone.map { " Time zone: \($0)." } ?? ""
+            return "Scheduled \"\(workflow.name)\" (\(task.recurrenceText)).\(triggerNote)\(zoneNote) It replays off-screen without the model; manage in Settings → Agent → Scheduled Tasks."
 
         case "listPageWatches":
             // 页面监视（确定性、无模型成本）：文本 diff + 可选的数值盯梢。
@@ -3588,8 +3599,10 @@ extension BrowserToolProvider {
 
         case "getFormFields":
             // Structured form inventory (ref/type/name/label/value/options)
-            // with data-desire-ref ids assigned — fill {ref} targets them.
-            return await callAsync(webView, function: "__desireGetFormFields", args: [:])
+            // with generation-bound data-desire-ref ids — fill {ref} targets them.
+            let generation = PageSnapshotLedger.shared.nextGeneration(for: webView)
+            return await callAsync(webView, function: "__desireGetFormFields",
+                                   args: ["generation": generation])
 
         case "postComment":
             // One-shot "评论/回复/回消息": locates the page's comment or

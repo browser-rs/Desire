@@ -862,6 +862,12 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/ColorLookBatchCore.swift
   apps/macos/Desire/Features/ImagePro/ImageWatermarkPresetPackCore.swift
   apps/macos/Desire/Features/Promotion/PromotionReminderCore.swift
+  apps/macos/Desire/Features/Workflows/ScheduleTimeZoneCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoLookLibraryCore.swift
+  apps/macos/Desire/Features/ImagePro/ImagePresetPackV2Core.swift
+  apps/macos/Desire/Features/Office/XLSXFormulaRewriteCore.swift
+  apps/macos/Desire/Features/Agent/ActionPlanPreviewCore.swift
+  apps/macos/Desire/Features/Agent/PageSnapshotContractCore.swift
   tests/api_debug_harness.swift
   tests/main.swift
 )

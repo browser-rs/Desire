@@ -46475,6 +46475,237 @@ func testV0949Core() {
 }
 testV0949Core()
 
+
+func v0950Failed<T, E>(_ result: Result<T, E>) -> Bool {
+    if case .failure = result { return true }
+    return false
+}
+
+func testV0950Core() {
+    // B-23 CLI contract/guide
+    check("B-23 capability schema has skill and help",
+          CLIContractCore.capabilitySchemaVersion == 2
+          && CLIContractCore.capabilities.contains(where: { $0.name == "skill" && !$0.requiresControl })
+          && CLIContractCore.capabilities.contains(where: { $0.name == "help" })
+          && CLIContractCore.capabilities.contains(where: { $0.name == "tabs" && $0.requiresControl }))
+    check("B-23 guide-missing code/exit",
+          CLIContractCore.code(for: .guideMissing) == "guide-missing"
+          && CLIContractCore.exitCode(for: .guideMissing) == 1)
+    let fakeBundle = URL(fileURLWithPath: "/tmp/fake-bundle-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: fakeBundle.appendingPathComponent("Contents/Resources/CLI"),
+                                             withIntermediateDirectories: true)
+    let guideData = Data("# guide\n".utf8)
+    try? guideData.write(to: CLIContractCore.guideURL(forAppBundle: fakeBundle))
+    check("B-23 guide bytes/hash", CLIContractCore.readGuide(forAppBundle: fakeBundle) == guideData)
+    try? FileManager.default.removeItem(at: fakeBundle)
+
+    // P-22 multi-slot/weekday config + migration
+    let legacyData = Data("{\"enabled\":true,\"hour\":9,\"minute\":30}".utf8)
+    if let migrated = PromotionReminderCore.decodeConfig(legacyData) {
+        check("P-22 legacy config migration single slot all weekdays",
+              migrated.enabled && migrated.slots.count == 1 && migrated.hour == 9 && migrated.minute == 30
+              && migrated.weekdays == PromotionReminderCore.allWeekdays)
+        let s1 = PromotionReminderCore.Slot(id: "am", hour: 9, minute: 0)
+        let s2 = PromotionReminderCore.Slot(id: "pm", hour: 18, minute: 0)
+        let multi = PromotionReminderCore.Config(enabled: true, slots: [s1, s2], weekdays: [2, 3, 4, 5, 6])
+        check("P-22 slots validation", PromotionReminderCore.normalized(multi)?.slots.map(\.id) == ["am", "pm"]
+              && PromotionReminderCore.validate(config: multi) == nil
+              && PromotionReminderCore.validate(config: .init(enabled: true, slots: [s1, s1], weekdays: [2])) == .duplicateSlot
+              && PromotionReminderCore.validate(config: .init(enabled: true, slots: [], weekdays: [2])) == .noSlots
+              && PromotionReminderCore.validate(config: .init(enabled: true, slots: [s1], weekdays: [])) == .noWeekdays
+              && PromotionReminderCore.validate(config: .init(enabled: true, slots: [s1], weekdays: [9])) == .invalidWeekday)
+        let multiData = PromotionReminderCore.encodeConfig(multi)
+        check("P-22 slots roundtrip", PromotionReminderCore.decodeConfig(multiData) == PromotionReminderCore.normalized(multi))
+        var pcal = Calendar(identifier: .gregorian)
+        pcal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tMorning = pcal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 9, minute: 5))! // Monday weekday 2
+        let tAfternoon = pcal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 18, minute: 5))!
+        let tSunday = pcal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 9, minute: 5))!
+        let emptyEntries: [PromotionCalendar.Entry] = []
+        let fakeEntries = [PromotionCalendar.Entry(id: "p", date: tMorning, kind: .draft, title: "T",
+                                                   platform: "X", overdue: false, done: false)]
+        if case .notify(let sum, let slot) = PromotionReminderCore.decideForSlot(
+            config: multi, state: .init(), entries: fakeEntries, now: tMorning, calendar: pcal) {
+            check("P-22 latest slot + summary", sum.total == 1 && slot.id == "am")
+        } else { check("P-22 latest slot + summary", false) }
+        var handledAM = PromotionReminderCore.State()
+        handledAM.handledSlotKeys = ["2026-12-21#am"]
+        check("P-22 same slot dedupe", PromotionReminderCore.decideForSlot(
+            config: multi, state: handledAM, entries: fakeEntries, now: tMorning, calendar: pcal) == .skipped("already-evaluated"))
+        if case .notify(_, let slot) = PromotionReminderCore.decideForSlot(
+            config: multi, state: handledAM, entries: fakeEntries, now: tAfternoon, calendar: pcal) {
+            check("P-22 second slot later same day", slot.id == "pm")
+        } else { check("P-22 second slot later same day", false) }
+        check("P-22 weekday skip", PromotionReminderCore.decideForSlot(
+            config: multi, state: .init(), entries: fakeEntries, now: tSunday, calendar: pcal) == .skipped("weekday-skipped"))
+        if case .empty(let e, _) = PromotionReminderCore.decideForSlot(
+            config: multi, state: .init(), entries: emptyEntries, now: tMorning, calendar: pcal) {
+            check("P-22 empty summary", e.total == 0)
+        } else { check("P-22 empty summary", false) }
+        let next = PromotionReminderCore.nextOccurrence(after: tMorning, config: multi, calendar: pcal)
+        check("P-22 next occurrence", next == pcal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 18, minute: 0)))
+    } else { check("P-22 legacy config migration", false) }
+
+    // W-22 timezone + shift core
+    let tz = ScheduleTimeZoneCore.TaskInput(
+        id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!, name: "daily",
+        recurrence: .init(kind: .daily, hour: 23, minute: 30), timeZone: nil)
+    let weekly = ScheduleTimeZoneCore.TaskInput(
+        id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!, name: "weekly",
+        recurrence: .init(kind: .weekly, weekday: 7, hour: 23, minute: 30), timeZone: nil)
+    let monthly = ScheduleTimeZoneCore.TaskInput(
+        id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!, name: "monthly",
+        recurrence: .init(kind: .monthly, day: 28, hour: 23, minute: 30), timeZone: nil)
+    let nowRef = Date(timeIntervalSince1970: 1_800_000_000)
+    let req = ScheduleTimeZoneCore.Request(taskIDs: nil, names: nil, setTimeZone: false, timeZone: nil, shiftMinutes: 60)
+    if case .success(let plan) = ScheduleTimeZoneCore.buildPlan(tasks: [tz, weekly, monthly], request: req, now: nowRef) {
+        check("W-22 daily wrap 23:30+60", plan.items.first(where: { $0.name == "daily" })?.newRecurrence.hour == 0
+              && plan.items.first(where: { $0.name == "daily" })?.newRecurrence.minute == 30
+              && plan.items.first(where: { $0.name == "daily" })?.action == "update")
+        check("W-22 weekly roll weekday", plan.items.first(where: { $0.name == "weekly" })?.newRecurrence.weekday == 1
+              && plan.items.first(where: { $0.name == "weekly" })?.newRecurrence.hour == 0)
+        check("W-22 monthly day-carry skip", plan.items.first(where: { $0.name == "monthly" })?.action == "skip"
+              && plan.items.first(where: { $0.name == "monthly" })?.reason == "day-carry-unsupported")
+        if case .success(let edits) = ScheduleTimeZoneCore.apply(plan: plan, tasks: [tz, weekly, monthly], now: nowRef.addingTimeInterval(10)) {
+            check("W-22 apply returns 2 edits", edits.count == 2 && edits.contains(where: { $0.taskID == tz.id }))
+        } else { check("W-22 apply returns edits", false) }
+        var changed = weekly
+        changed.recurrence.hour = 22
+        check("W-22 stale plan rejected", v0950Failed(ScheduleTimeZoneCore.apply(plan: plan, tasks: [tz, changed, monthly],
+                                                                     now: nowRef.addingTimeInterval(10))))
+    } else { check("W-22 build plan", false) }
+    check("W-22 invalid zone/shift rejected", v0950Failed(ScheduleTimeZoneCore.validatedTimeZone("Mars/Base"))
+          && v0950Failed(ScheduleTimeZoneCore.validatedShift(7))
+          && ScheduleTimeZoneCore.validatedShift(30) == .success(30))
+
+    // V-22 global Look library core + grade batch apply
+    var gGrade = TimelineCore.ColorGrade()
+    gGrade.exposure = 0.5
+    if case .success(let saved) = VideoLookLibraryCore.save(existing: [], name: "Warm", grade: gGrade) {
+        check("V-22 save and sanitize", saved.look.name == "Warm" && saved.looks.count == 1)
+        check("V-22 duplicate name rejected",
+              v0950Failed(VideoLookLibraryCore.save(existing: saved.looks, name: "warm", grade: gGrade)))
+        check("V-22 neutral rejected",
+              v0950Failed(VideoLookLibraryCore.save(existing: saved.looks, name: "Neutral", grade: TimelineCore.ColorGrade())))
+        if case .success(let renamed) = VideoLookLibraryCore.rename(saved.looks, id: saved.look.id, newName: "Daylight") {
+            check("V-22 rename/remove", renamed.first?.name == "Daylight"
+                  && (try? VideoLookLibraryCore.remove(renamed, id: saved.look.id).get()) == [])
+        } else { check("V-22 rename", false) }
+        if case .success(let copy) = VideoLookLibraryCore.copyToProject(saved.look, project: TimelineCore.Project()) {
+            check("V-22 copy to project creates new id", copy.look.id != saved.look.id
+                  && copy.project.colorLooks?.count == 1)
+        } else { check("V-22 copy to project", false) }
+    } else { check("V-22 save", false) }
+    check("V-22 apply grade semantics", v0950Failed(ColorLookBatchCore.apply(
+        project: TimelineCore.Project(), grade: gGrade, targetIDs: [])))
+
+    // I-21 v2 pack core codec/validation
+    let textParams = ImageWatermarkParams(kind: .text, text: "wm", imagePath: "", position: 8,
+                                          opacity: 0.5, scale: 0.1, rotation: 0, tile: false,
+                                          tileSpacing: 0.25, colorHex: "#FFFFFF")
+    let watermark = ImageWatermarkPresetPackCore.PackPreset(name: "Mark", params: textParams, imageAsset: nil)
+    let v2Sections = ImagePresetPackV2Core.Sections(watermark: [watermark])
+    if let presetsData = ImagePresetPackV2Core.encodePresets(v2Sections) {
+        let counts = ImagePresetPackV2Core.counts(v2Sections)
+        let presetsSHA = ImagePresetPackV2Core.sha256Hex(presetsData)
+        let manifest = ImagePresetPackV2Core.Manifest(
+            exportedAt: "2026-12-22T00:00:00Z", appVersion: "test", counts: counts,
+            presetsSHA256: presetsSHA,
+            packHash: ImagePresetPackV2Core.packHash(presetsSHA256: presetsSHA, assets: [], counts: counts),
+            assets: [])
+        check("I-21 v2 validate ok", ImagePresetPackV2Core.validate(manifest: manifest, sections: v2Sections,
+                                                                   assets: [:], presetsData: presetsData) == nil)
+        var tampered = manifest
+        tampered.packHash = String(repeating: "0", count: 64)
+        check("I-21 v2 tampered manifest rejected", ImagePresetPackV2Core.validate(
+            manifest: tampered, sections: v2Sections, assets: [:], presetsData: presetsData) == .invalidPack)
+        if case .success(let decoded) = ImagePresetPackV2Core.decodePresets(presetsData) {
+            check("I-21 v2 presets roundtrip", decoded == v2Sections)
+        } else { check("I-21 v2 presets roundtrip", false) }
+        let generic = ImagePresetPackCore.Sections(adjust: [], export: [], text: [], brush: [])
+        let v1Pack = ImagePresetPackCore.Pack(schema: ImagePresetPackCore.schemaName, exportedAt: "now",
+                                              appVersion: "test", presets: generic)
+        check("I-21 legacy v1 mapping", ImagePresetPackV2Core.legacySections(v1Pack).total == 0)
+        check("I-21 planHash deterministic", ImagePresetPackV2Core.planHash(policy: "rename", contentHash: presetsSHA,
+                                                                            existingFingerprint: "x", items: ["a"])
+              == ImagePresetPackV2Core.planHash(policy: "rename", contentHash: presetsSHA,
+                                                existingFingerprint: "x", items: ["a"]))
+    } else { check("I-21 v2 encode", false) }
+
+    // O-23 formula rewrite core
+    var rewritten = 0
+    func rw(_ f: String, _ old: String = "Sheet1", _ new: String = "Sales") -> String {
+        (try? XLSXFormulaRewriteCore.rewriteFormula(f, oldName: old, newName: new, rewrittenCount: &rewritten)) ?? "ERR"
+    }
+    check("O-23 simple ref", rw("SUM(Sheet1!A1:B2)") == "SUM('Sales'!A1:B2)")
+    check("O-23 quoted and apostrophe", rw("'O''Brien'!C3", "O'Brien", "New's") == "'New''s'!C3")
+    check("O-23 3D range", rw("SUM(Sheet1:Sheet3!D1)") == "SUM('Sales:Sheet3'!D1)")
+    check("O-23 string literal and long name untouched",
+          rw("IF(A1=\"Sheet1!A1\",SUM(Sheet10!A1),0)") == "IF(A1=\"Sheet1!A1\",SUM(Sheet10!A1),0)")
+    check("O-23 external ref untouched", rw("[Book.xlsx]Sheet1!A1") == "[Book.xlsx]Sheet1!A1")
+    let formulaBook = "<workbook><definedNames><definedName>Sheet1!A1</definedName></definedNames></workbook>"
+    let formulaSheet = "<worksheet><sheetData><row><c><f>SUM(Sheet1!A1)</f><v>1</v></c></row></sheetData></worksheet>"
+    if let plan = try? XLSXFormulaRewriteCore.rewriteRename(
+        workbookXML: formulaBook, sheetParts: ["xl/worksheets/sheet1.xml": formulaSheet],
+        tableParts: [:], otherParts: [:], oldName: "Sheet1", newName: "Sales") {
+        check("O-23 workbook definedName + sheet formula changed",
+              plan.workbookXML.contains("'Sales'!A1")
+              && plan.rewrittenParts["xl/worksheets/sheet1.xml"]?.contains("SUM('Sales'!A1)") == true
+              && plan.stats.rewrittenReferences == 2)
+    } else { check("O-23 rewriteRename", false) }
+    let chartPart = "<chart><c:f>Sheet1!$A$1</c:f></chart>"
+    do {
+        _ = try XLSXFormulaRewriteCore.rewriteRename(
+            workbookXML: formulaBook, sheetParts: [:], tableParts: [:],
+            otherParts: ["xl/charts/chart1.xml": chartPart], oldName: "Sheet1", newName: "Sales")
+        check("O-23 chart reference rejected", false)
+    } catch {
+        check("O-23 chart reference rejected", true)
+    }
+  // A-21 action plan/ticket
+    check("A-21 enforced tools", ActionPlanPreviewCore.enforcedTools.count == 4
+          && ActionPlanPreviewCore.enforcedTools.contains("remember"))
+    let h1 = ActionPlanPreviewCore.planHash(toolName: "remember", argumentsJSON: "{\"fact\":\"a\",\"category\":\"fact\"}", currentFingerprint: "f")
+    let h2 = ActionPlanPreviewCore.planHash(toolName: "remember", argumentsJSON: "{\"category\":\"fact\",\"fact\":\"a\"}", currentFingerprint: "f")
+    check("A-21 canonical hash stable", h1 == h2)
+    check("A-21 plan hash changes with state", h1 != ActionPlanPreviewCore.planHash(toolName: "remember", argumentsJSON: "{\"fact\":\"a\",\"category\":\"fact\"}", currentFingerprint: "f2"))
+    check("A-21 sensitive redaction", ActionPlanPreviewCore.redact("password=hunter2 token:abc").contains("••••")
+          && !ActionPlanPreviewCore.redact("password=hunter2 token:abc").contains("hunter2"))
+    let t0 = Date(timeIntervalSince1970: 100)
+    var ticket = ActionPlanPreviewCore.issueTicket(toolCallID: "call1", planHash: h1, now: t0)
+    check("A-21 ticket validate/consume", ActionPlanPreviewCore.validateTicket(ticket, toolCallID: "call1", planHash: h1, now: t0.addingTimeInterval(10)) == nil
+          && ActionPlanPreviewCore.consumeTicket(&ticket, toolCallID: "call1", planHash: h1, now: t0.addingTimeInterval(11)) == nil
+          && ActionPlanPreviewCore.validateTicket(ticket, toolCallID: "call1", planHash: h1, now: t0.addingTimeInterval(12)) == .ticketConsumed)
+    let exp = ActionPlanPreviewCore.issueTicket(toolCallID: "call1", planHash: h1, now: t0)
+    check("A-21 ticket expiry/stale/mismatch",
+          ActionPlanPreviewCore.validateTicket(exp, toolCallID: "call1", planHash: h1, now: t0.addingTimeInterval(121)) == .ticketExpired
+          && ActionPlanPreviewCore.validateTicket(exp, toolCallID: "call1", planHash: "other", now: t0.addingTimeInterval(1)) == .planStale
+          && ActionPlanPreviewCore.validateTicket(exp, toolCallID: "call2", planHash: h1, now: t0.addingTimeInterval(1)) == .toolMismatch)
+
+    // F-22 snapshot scope/ref contract
+    check("F-22 scope parse", PageSnapshotContractCore.parseScope(nil) == .document
+          && PageSnapshotContractCore.parseScope("full_page") == .fullPage
+          && PageSnapshotContractCore.parseScope("subtree") == .subtree
+          && PageSnapshotContractCore.parseScope("bogus") == nil)
+    check("F-22 ref token parse", PageSnapshotContractCore.refParts("e12@g7")?.generation == "g7"
+          && PageSnapshotContractCore.refParts("f3@g12")?.prefix == "f"
+          && PageSnapshotContractCore.refParts("e1") == nil
+          && PageSnapshotContractCore.refParts("e0@g1") == nil)
+    if case .success(let p) = PageSnapshotContractCore.plan(args: ["scope": "subtree", "rootRef": "e5@g7", "maxChars": 20000, "maxElements": 10]) {
+        check("F-22 plan subtree/limits", p.scope == .subtree && p.rootRef == "e5@g7" && p.maxChars == 20000)
+    } else { check("F-22 plan subtree", false) }
+    if case .failure(let f) = PageSnapshotContractCore.plan(args: ["scope": "subtree"]) {
+        check("F-22 subtree root required", f.message.contains("invalid-scope"))
+    } else { check("F-22 subtree root required", false) }
+    if case .failure(let f) = PageSnapshotContractCore.plan(args: ["scope": "document", "rootRef": "e1@g1"]) {
+        check("F-22 rootRef only subtree", f.message.contains("invalid-scope"))
+    } else { check("F-22 rootRef only subtree", false) }
+    if case .failure(let f) = PageSnapshotContractCore.plan(args: ["scope": "subtree", "rootRef": "e1"]) {
+        check("F-22 legacy rootRef stale", f.message.contains("stale-ref (legacy-ref)"))
+    } else { check("F-22 legacy rootRef stale", false) }
+}
+testV0950Core()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

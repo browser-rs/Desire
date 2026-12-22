@@ -1560,6 +1560,7 @@ final class AutomationServer {
         ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
         eps.append(contentsOf: v0948EndpointCatalog())
         eps.append(contentsOf: v0949EndpointCatalog())
+        eps.append(contentsOf: v0950EndpointCatalog())
         return eps
     }()
 
@@ -1642,6 +1643,10 @@ final class AutomationServer {
         }
 
         do {
+            if let handled = await Self.v0950Endpoint(method: method, path: path,
+                                                     query: query, body: body) {
+                return try Self.json(handled)
+            }
             if let handled = await Self.v0949Endpoint(method: method, path: path,
                                                      query: query, body: body) {
                 return try Self.json(handled)
@@ -4285,6 +4290,9 @@ case ("GET", "/state"):
                         "risk": recovered.risk,
                         "siteHost": recovered.siteHost ?? "",
                         "explanation": Self.approvalExplanationJSON(recovered.explanation),
+                        "actionPlan": recovered.actionPlan.map {
+                            ActionPlanPreviewService.shared.snapshotJSON($0)
+                        } ?? NSNull(),
                     ])
                 }
                 guard let pending = session.pendingApproval else {
@@ -4302,6 +4310,9 @@ case ("GET", "/state"):
                     "outboundNotes": pending.outboundNotes,
                     "actionNotes": pending.actionNotes,
                     "explanation": Self.approvalExplanationJSON(pending.explanation),
+                    "actionPlan": pending.actionPlan.map {
+                        ActionPlanPreviewService.shared.snapshotJSON($0)
+                    } ?? NSNull(),
                 ])
             case ("GET", "/agent/action-ledger"):
                 let iso = ISO8601DateFormatter()
@@ -4342,6 +4353,11 @@ case ("GET", "/state"):
                 // DPP pageAction 仍是「站点 × 动作」授权。
                 let siteGrant = body["siteGrant"] as? Bool ?? false
                 let batch = decision == "allowTurn" || (body["batch"] as? Bool ?? false)
+                if pending.actionPlan != nil,
+                   decision == "allowTurn" || decision == "alwaysAllow" || siteGrant || batch {
+                    return try Self.json(["ok": false, "code": "plan-requires-once",
+                                          "error": "Error: plan-requires-once"])
+                }
                 AgentScheduler.shared.deliveryTarget?.resolveApproval(outcome, siteGrant: siteGrant, batch: batch)
                 return try Self.json(["ok": true, "tool": pending.toolCall.function.name,
                                       "decision": decision, "siteGrant": siteGrant, "batch": batch])

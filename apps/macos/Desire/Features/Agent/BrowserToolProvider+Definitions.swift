@@ -11,12 +11,14 @@ extension BrowserToolProvider {
         [
             // --- Page reading ---
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "getPageSnapshot", description: "PREFERRED way to read the current page: returns JSON with the cleaned main-content text plus a list of visible interactive elements, each with a ref (\"e1\", \"e2\", …). Act on elements with click/fill {ref: \"e12\"}. Controls missing from the list (icon buttons, custom widgets) can be targeted with click {text: \"<visible label>\"} or found via screenshot + clickAt(x,y).",
+                name: "getPageSnapshot", description: "PREFERRED way to read the current page: returns JSON with text plus visible interactive elements, each with a generation-bound ref (\"e1@g7\"). Act on elements with click/fill {ref: \"e12@g7\"}. After navigation, takeover, side-effect actions or a newer snapshot, old refs return stale-ref — call getPageSnapshot again. Optional scope limits text/elements; optional locator is present only when a unique stable selector exists. Controls missing can be targeted with click {text} or screenshot + clickAt(x,y).",
                 parameters: AgentJSONSchema(type: "object", properties: [
-                    "maxChars": AgentJSONSchemaValue(type: "number", description: "Max characters of text content (default 12000)"),
-                    "maxElements": AgentJSONSchemaValue(type: "number", description: "Max interactive elements listed (default 60)"),
+                    "maxChars": AgentJSONSchemaValue(type: "number", description: "Max characters of text content (default 12000; 500–40000)"),
+                    "maxElements": AgentJSONSchemaValue(type: "number", description: "Max interactive elements listed (default 60; 1–120)"),
                     "refresh": AgentJSONSchemaValue(type: "boolean", description: "Force a fresh read. By default an identical snapshot from the last few seconds is reused (marked with an [observation reused] note)"),
                     "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring. Omit = main frame."),
+                    "scope": AgentJSONSchemaValue(type: "string", description: "document (default main-content heuristic) | viewport | full_page | subtree (requires rootRef)"),
+                    "rootRef": AgentJSONSchemaValue(type: "string", description: "Root element ref from the latest snapshot; only valid with scope=subtree, must belong to the target frame/current generation"),
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -684,6 +686,7 @@ extension BrowserToolProvider {
                     "triggerKind": AgentJSONSchemaValue(type: "string", description: "Optional event trigger: folder | deeplink | feed"),
                     "triggerValue": AgentJSONSchemaValue(type: "string", description: "folder = absolute path; deeplink = trigger name; feed = feed URL"),
                     "triggerMinIntervalSeconds": AgentJSONSchemaValue(type: "number", description: "Minimum seconds between trigger runs (default 60)"),
+                    "timeZone": AgentJSONSchemaValue(type: "string", description: "Optional IANA time zone for daily/weekly/monthly runs (e.g. Asia/Shanghai); empty = this Mac; unknown identifiers are rejected"),
                 ], required: ["workflow"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

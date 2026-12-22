@@ -1,3 +1,23 @@
+## [Unreleased]
+### Added
+
+- **CLI 版本匹配 Skill 指南与只读能力清单（B-23）**：`desire skill [--json]` 输出随 app 打包的指南原始字节/元数据，`desire help --json` 返回只读命令能力 schema；无新增控制面/页面读取/写文件。
+- **高风险写操作变更预演与一次性审批票据（A-21）**：`scheduleWorkflow`/`scheduleTask`/`saveSkill`/`remember` 审批卡展示脱敏 before→after 变更、`planHash` 与单次票据（120s、执行前重算校验、复用/过期/stale 零写）；审批历史记录 `actionPlanHash`，恢复快照不直接授予执行权。
+- **Snapshot 作用域、代际 ref 与稳定定位（F-22）**：`getPageSnapshot` 新增 `scope=document|viewport|full_page|subtree` 与 `rootRef`，ref 升级为 `eN@gK`/`fN@gK`，返回 `generation/scope/truncation/counts` 与仅在唯一性可证时出现的 `locator`；导航/接管/副作用/新快照后旧 ref 返回 `stale-ref`。
+- **定时任务/工作流时区编辑与批量偏移（W-22）**：工作流排程 Sheet、任务卡时区编辑与任务页批量时区/±分钟平移 Sheet；批量预览→原子应用→一步撤销；`scheduleWorkflow` 工具新增可选 `timeZone`，桥新增 `/agent/schedules/timezone/preview|apply|undo`。
+- **VideoPro 全局调色 Look 库（V-22）**：本机跨工程 Look 库（≤100 条，持久化+`.bak`+损坏回退，LUT 健康门禁），`ColorLookSheet` 新增 Project/Global 模式（应用到选择一步 undo、复制到工程、重命名/删除/保存）；桥新增 `/video/color-look-library`。
+- **ImagePro 统一预设包 v2（I-21）**：`desire-image-presets/2` 目录包含 adjust/export/text/brush/watermark 与受管图片资产；统一导出/预览/冲突/应用/撤销并兼容旧版 v1 JSON 与水印目录包；`ImagePresetLibrarySheet` 统一五类入口，旧端点保留。
+- **XLSX 工作表改名跨表公式安全重写（O-23）**：工作表改名自动重写 worksheet 公式（普通/共享/数组/CF/DV）、workbook definedName 与 table 公式中的旧表引用（支持引号/撇号/3D range；字符串与外部引用不动）；图表/透视等不支持载体 fail-closed `formula-unsupported` 零写；清 calcChain 并全量重算。
+- **运营提醒多时段与星期选择（P-22）**：提醒配置升级为最多 4 个时段+星期掩码（旧配置自动迁移），每 `dayKey#slotID` 每日一次去重，迟到只评估最新时段；`PromotionReminderSheet` 支持增删时段/星期选择/下次提醒预览，桥 `GET/POST /promotion/reminders` 与 DEBUG evaluate/reset 扩展。
+
+
+
+
+
+
+
+
+
 ## [v0.9.49] - 2026-12-22
 ### Added
 

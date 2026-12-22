@@ -2102,3 +2102,11 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - `scripts/release.sh 0.9.49` 创建并推送 `release/v0.9.49`，冻结提交 **`58f696a9`**（版本 0.9.49 / 构建 690）；脚本内 harness **10583/0**、本地化 **11045** 键、What's New **55** 条最新 0.9.49、Rust fmt/clippy/test 全过。
 - 稳定自签 `Desire Local Signing`（`~/.config/desire-signing/env.sh`）双架构 Release 各 0 警告：arm64 **83,854,673 B** `921b8101369eec48e6ac8c3a7b9b5943c94a151c9cc94e971f559e7c3bf07502`；x86_64 **88,160,652 B** `76693f715f85c1360a3afe91bdcde4f19ad37d3f06b3e67a44b2a341fe22b1e4`；`SHASUMS256.txt` 195 B `ee0b1caa6816e7796c6caec9d2b1c211f5b0b3c07c643bb05af3def8786aa932`；`rollout.json` 35 B `9716134d2a3c40e1ebc3ccbd3ea46a79f11b164b14c47d1d2f7bb40dd3ce6b1c`。无 Rosetta 跳过 x86_64 sidecar/CLI 执行握手，架构与签名已校验；上传回验三方 digest 一致、解包版本/架构通过。
 - tag `v0.9.49` → `58f696a934320a945778f65cd08f3e80122ed42c`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.49 ；`release/v0.9.49` 合回 main 并推送。清理 `defaults delete me.siwi.Desire.automation`，无残留测试进程/8799；未触碰 `/Applications/Desire.app`。
+
+
+## v0.9.50 实施沉淀（2026-12-22，feat/v0.9.50，待发版）
+
+- 八主题八项实现：B-23 CLI `skill`/`help --json` 与随包指南；A-21 四工具变更预览/脱敏/planHash/120s 单次票据与审批历史 `actionPlanHash`；F-22 snapshot scope/代际 ref/locator/失效；W-22 时区+批量偏移预览/应用/undo；V-22 全局 Look 库；I-21 统一预设包 v2；O-23 XLSX 改名公式安全重写；P-22 多时段/星期提醒。
+- 验证：harness **10631/0**；`tests/v0950-e2e.py` **65/65**（8 区，封闭实例桥）；回归 `desire-cli` 31/31、`promotion-calendar-reminders` 12/12；本地化 11164 键、格式 1404/0；conventions 2085 零违规、Sheet 185/185、routes inventory ok、targeted 414；Debug arm64 0 error/0 warning。
+- 注意：I-21 v2 通用四类仍用 v1 planner 总 300 上限（v2 总上限 380/水印 30）；图片资产路径已实现但 E2E 主要用文本水印夹具；A-21 保留 fullAccess/已配置 allow 的旧语义，仅询问分支接预览/票据；F-22 失败副作用动作也会失效 ref（fail-closed）；What's New/版本号/发布闸门待用户说「发」。
+- 规划稿 `ROADMAP-0.9.50-PLAN.md` §14 有完整偏差与回退记录；未推送/未合 main/未发版。

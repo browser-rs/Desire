@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.50] - 2026-12-22
 ### Added
 
 - **CLI 版本匹配 Skill 指南与只读能力清单（B-23）**：`desire skill [--json]` 输出随 app 打包的指南原始字节/元数据，`desire help --json` 返回只读命令能力 schema；无新增控制面/页面读取/写文件。

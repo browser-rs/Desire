@@ -281,6 +281,13 @@ struct AgentPanel: View {
         } message: {
             Text(distillError ?? "")
         }
+        .alert(String(localized: "Name Context Pack"), isPresented: $showPackNamePrompt) {
+            TextField(String(localized: "Name"), text: $packNameDraft)
+            Button(String(localized: "Save")) { captureOpenTabsAsPack() }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "The current conversation will attach the captured tabs."))
+        }
         .onAppear {
             store.refreshArchiveCount()
             restoreDraftFromStoreIfNeeded()
@@ -391,6 +398,73 @@ struct AgentPanel: View {
     }
 
     // MARK: - Main content
+
+    /// 快捷动作行显示条件（同时决定上下文包控件是并入这一行还是单独一行）。
+    private var showsQuickActions: Bool {
+        !store.messages.isEmpty && !store.awaitingQuestion && !store.isProcessing
+    }
+
+    /// 上下文包切换菜单 + 已附着包芯片（可嵌进快捷动作行或单独成行）。
+    private var contextPackControls: some View {
+        HStack(spacing: 6) {
+            Menu {
+                let visible = contextPacks.packs(for: store.profileID)
+                if visible.isEmpty {
+                    Text(String(localized: "No saved packs"))
+                } else {
+                    ForEach(visible) { pack in
+                        Button {
+                            if store.attachedPackIDs.contains(pack.id) {
+                                store.detachPack(pack.id)
+                            } else {
+                                store.attachPack(pack.id)
+                            }
+                        } label: {
+                            Label(pack.name,
+                                  systemImage: store.attachedPackIDs.contains(pack.id)
+                                    ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                }
+                Divider()
+                Button(String(localized: "Save Open Tabs as Pack…")) {
+                    packNameDraft = String(localized: "Context") + " " + Date()
+                        .formatted(date: .abbreviated, time: .shortened)
+                    showPackNamePrompt = true
+                }
+            } label: {
+                Label(String(localized: "Context Packs"), systemImage: "shippingbox")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Attach saved tabs/files to this conversation"))
+
+            ForEach(store.attachedPacks) { pack in
+                HStack(spacing: 3) {
+                    Image(systemName: "shippingbox.fill")
+                        .font(.system(size: 8.5))
+                    Text(pack.name)
+                        .font(.system(size: 10))
+                        .lineLimit(1)
+                    Button {
+                        store.detachPack(pack.id)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Detach"))
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(appAccent.opacity(0.12)))
+                .foregroundStyle(appAccent)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
 
     private var mainContent: some View {
         VStack(spacing: 0) {
@@ -662,7 +736,7 @@ struct AgentPanel: View {
                 }
             }
 
-            if !store.messages.isEmpty && !store.awaitingQuestion && !store.isProcessing {
+            if showsQuickActions {
                 AgentQuickActionBar(
                     isProcessing: store.isProcessing,
                     onAction: { action in store.performQuickAction(action) },
@@ -672,7 +746,8 @@ struct AgentPanel: View {
                         store.sendMessage(template.prompt, recordHistory: false)
                     },
                     // 与快捷动作同一行（此前是独立的一行，看着像两组无关按钮）。
-                    onRegenerate: canRegenerate ? { store.regenerate() } : nil
+                    onRegenerate: canRegenerate ? { store.regenerate() } : nil,
+                    contextPackControls: AnyView(contextPackControls)
                 )
                 .contentColumnWidth(contentMaxWidth)
                 .frame(maxWidth: .infinity)
@@ -786,7 +861,9 @@ struct AgentPanel: View {
             }
 
             sessionDirectiveBar
-            contextPackBar
+            if !showsQuickActions {
+                contextPackBar
+            }
             if store.costBudgetUnknownForCurrentModel {
                 HStack(spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -1019,73 +1096,14 @@ struct AgentPanel: View {
     @State private var directiveDraft = ""
 
     private var contextPackBar: some View {
-        HStack(spacing: 6) {
-            Menu {
-                let visible = contextPacks.packs(for: store.profileID)
-                if visible.isEmpty {
-                    Text(String(localized: "No saved packs"))
-                } else {
-                    ForEach(visible) { pack in
-                        Button {
-                            if store.attachedPackIDs.contains(pack.id) {
-                                store.detachPack(pack.id)
-                            } else {
-                                store.attachPack(pack.id)
-                            }
-                        } label: {
-                            Label(pack.name,
-                                  systemImage: store.attachedPackIDs.contains(pack.id)
-                                    ? "checkmark.circle.fill" : "circle")
-                        }
-                    }
-                }
-                Divider()
-                Button(String(localized: "Save Open Tabs as Pack…")) {
-                    packNameDraft = String(localized: "Context") + " " + Date()
-                        .formatted(date: .abbreviated, time: .shortened)
-                    showPackNamePrompt = true
-                }
-            } label: {
-                Label(String(localized: "Context Packs"), systemImage: "shippingbox")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                contextPackControls
+                Spacer(minLength: 0)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(String(localized: "Attach saved tabs/files to this conversation"))
-
-            ForEach(store.attachedPacks) { pack in
-                HStack(spacing: 3) {
-                    Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 8.5))
-                    Text(pack.name)
-                        .font(.system(size: 10))
-                        .lineLimit(1)
-                    Button {
-                        store.detachPack(pack.id)
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 9))
-                    }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Detach"))
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(appAccent.opacity(0.12)))
-                .foregroundStyle(appAccent)
-            }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 3)
-        .alert(String(localized: "Name Context Pack"), isPresented: $showPackNamePrompt) {
-            TextField(String(localized: "Name"), text: $packNameDraft)
-            Button(String(localized: "Save")) { captureOpenTabsAsPack() }
-            Button(String(localized: "Cancel"), role: .cancel) {}
-        } message: {
-            Text(String(localized: "The current conversation will attach the captured tabs."))
-        }
     }
 
     private func captureOpenTabsAsPack() {

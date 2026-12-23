@@ -11,6 +11,9 @@ struct AgentQuickActionBar: View {
     var customTemplates: [AgentQuickTemplate] = []
     var onCustomTemplate: ((AgentQuickTemplate) -> Void)? = nil
     var onRegenerate: (() -> Void)?
+    /// 同一行右侧的上下文包菜单/已附着包芯片；一起横向滚动，
+    /// 窄宽度下不再被挤成第二行（2026-12-23 用户反馈）。
+    var contextPackControls: AnyView = AnyView(EmptyView())
 
     var body: some View {
         // Horizontal scroll: in the narrow sidebar the 5 pills have less
@@ -88,6 +91,7 @@ struct AgentQuickActionBar: View {
                     .disabled(isProcessing)
                     .help("Re-run the last message")
                 }
+                contextPackControls
             }
             Spacer(minLength: 0)
         }
@@ -97,6 +101,7 @@ struct AgentQuickActionBar: View {
         // `ScrollViewReader` 挂的弹性尺寸——两者缺一，剩余空间都会漏给这一行。
         // 注意：`fixedSize(vertical:)` 在这里会让内容塌成 0 高（实测整排按钮消失）。
         .frame(height: 24)
+        .padding(.horizontal, 12)
         .padding(.top, 6)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

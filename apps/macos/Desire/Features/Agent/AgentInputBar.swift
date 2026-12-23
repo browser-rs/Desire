@@ -172,9 +172,6 @@ struct AgentInputBar: View {
         .padding(.top, 8)
         .padding(.bottom, 10)
         .background(inputBackground)
-        .overlay(alignment: .top) {
-            Divider().opacity(0.5)
-        }
     }
 
     // MARK: - 下载智能建议（v0.8.6）

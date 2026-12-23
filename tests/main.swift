@@ -6596,6 +6596,25 @@ func testAgentHistoryBucketing() {
 }
 testAgentHistoryBucketing()
 
+func testAgentRelativeTimeCompact() {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    func at(_ secondsAgo: TimeInterval) -> String {
+        AgentRelativeTimeCore.compact(now.addingTimeInterval(-secondsAgo), relativeTo: now)
+    }
+    eq("相对时间：1 秒", at(1), "1s")
+    eq("相对时间：未来钳到 1s", at(-30), "1s")
+    eq("相对时间：59 秒", at(59), "59s")
+    eq("相对时间：1 分钟", at(60), "1分钟")
+    eq("相对时间：19 分钟", at(19 * 60 + 24), "19分钟")
+    eq("相对时间：21 小时", at(21 * 3_600 + 59 * 60), "21小时")
+    eq("相对时间：2 天", at(2 * 86_400 + 5 * 3_600), "2天")
+    eq("相对时间：3 周", at(21 * 86_400), "3周")
+    eq("相对时间：5 月", at(150 * 86_400), "5月")
+    eq("相对时间：1 年", at(365 * 86_400), "1年")
+    eq("相对时间：2 年", at(730 * 86_400), "2年")
+}
+testAgentRelativeTimeCompact()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

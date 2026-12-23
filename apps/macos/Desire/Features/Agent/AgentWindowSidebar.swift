@@ -522,7 +522,10 @@ private struct AgentWindowSidebarRow: View {
                 HStack(spacing: 4) {
                     Text("\(conversation.messages.count) 条")
                     Text(verbatim: "·")
-                    Text(conversation.updatedAt, style: .relative)
+                    TimelineView(.periodic(from: Date(), by: 1)) { context in
+                        Text(verbatim: AgentRelativeTimeCore.compact(
+                            conversation.updatedAt, relativeTo: context.date))
+                    }
                 }
                 .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)

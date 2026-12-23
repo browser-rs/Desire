@@ -422,6 +422,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/RoutingDecision.swift
   apps/macos/Desire/Features/Agent/Conversation.swift
   apps/macos/Desire/Features/Agent/AgentHistoryBucketing.swift
+  apps/macos/Desire/Features/Agent/AgentRelativeTimeCore.swift
   apps/macos/Desire/Features/Agent/AllowlistDefaults.swift
   apps/macos/Desire/Features/Agent/FileReadCore.swift
   apps/macos/Desire/Features/Agent/WorkspaceSearchCore.swift

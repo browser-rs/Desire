@@ -23,6 +23,11 @@ struct AgentWindowSidebar: View {
     var onActivateChat: () -> Void
 
     @State private var searchText = ""
+    /// 全文搜索状态（v0.9.51 A-22）：250ms 防抖 + generation 丢弃过期结果。
+    @State private var searchOutcome: AgentConversationSearchCore.Outcome?
+    @State private var searchFailure: AgentConversationSearchCore.Failure?
+    @State private var searchDebounceTask: Task<Void, Never>?
+    @State private var searchGeneration = 0
     /// 会话多选模式（v0.8.67 用户反馈"批量操作不方便"）：进入后 ⌘/Shift
     /// 点选（List 的 Set selection），头部变批量工具条（全选/删除/完成）。
     @State private var multiSelectMode = false
@@ -31,13 +36,27 @@ struct AgentWindowSidebar: View {
     @State private var workspaceExpanded = AppPrefs.defaults.bool(
         forKey: "agent.window.workspaceExpanded")
 
+    private var isSearchActive: Bool {
+        !AgentConversationSearchCore.cleanQuery(searchText).isEmpty && !multiSelectMode
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             workspaceSection
             Divider().opacity(0.6)
             conversationsHeader
             searchField
-            if conversationStore.conversations.isEmpty {
+            if multiSelectMode {
+                if conversationStore.conversations.isEmpty {
+                    emptyState
+                } else if groups.isEmpty {
+                    noMatchState
+                } else {
+                    conversationList
+                }
+            } else if isSearchActive {
+                searchResultsSection
+            } else if conversationStore.conversations.isEmpty {
                 emptyState
             } else if groups.isEmpty {
                 noMatchState
@@ -46,6 +65,14 @@ struct AgentWindowSidebar: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: multiSelectMode) { _, on in
+            searchDebounceTask?.cancel()
+            if on {
+                searchText = ""
+                searchOutcome = nil
+                searchFailure = nil
+            }
+        }
     }
 
     private var workspaceSection: some View {
@@ -269,6 +296,16 @@ struct AgentWindowSidebar: View {
             TextField("Search conversations", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .disabled(multiSelectMode)
+                .onSubmit { activateFirstSearchResult() }
+                .onExitCommand {
+                    if !searchText.isEmpty { searchText = "" }
+                }
+                .accessibilityIdentifier("agent.sidebar.search.field")
+                .onChange(of: searchText) { _, newValue in
+                    guard !multiSelectMode else { return }
+                    scheduleSearch(newValue)
+                }
             if !searchText.isEmpty {
                 Button {
                     searchText = ""
@@ -292,6 +329,228 @@ struct AgentWindowSidebar: View {
         )
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+        .onChange(of: conversationStore.conversations.count) { _, _ in
+            guard !multiSelectMode, !searchText.isEmpty else { return }
+            scheduleSearch(searchText)
+        }
+    }
+
+    // MARK: - Full-text search results (v0.9.51 A-22)
+
+    private func scheduleSearch(_ raw: String) {
+        searchDebounceTask?.cancel()
+        let query = AgentConversationSearchCore.cleanQuery(raw)
+        if query.isEmpty {
+            searchOutcome = nil
+            searchFailure = nil
+            return
+        }
+        if query.count < AgentConversationSearchCore.minQueryChars {
+            searchOutcome = nil
+            searchFailure = .queryTooShort
+            return
+        }
+        if query.count > AgentConversationSearchCore.maxQueryChars {
+            searchOutcome = nil
+            searchFailure = .queryTooLong
+            return
+        }
+        searchFailure = nil
+        searchGeneration += 1
+        let generation = searchGeneration
+        searchDebounceTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, generation == searchGeneration else { return }
+            let result = await AgentConversationSearchService.search(query: query, store: conversationStore)
+            guard !Task.isCancelled, generation == searchGeneration else { return }
+            switch result {
+            case .success(let outcome):
+                searchOutcome = outcome
+                searchFailure = nil
+            case .failure(let failure):
+                searchOutcome = nil
+                searchFailure = failure
+            }
+        }
+    }
+
+    private func activateFirstSearchResult() {
+        guard let outcome = searchOutcome, let first = outcome.results.first else { return }
+        if let hit = first.hits.first {
+            jumpToSearchHit(first, hit: hit, query: outcome.query)
+        } else {
+            selectSearchConversation(first)
+        }
+    }
+
+    private func selectSearchConversation(_ result: AgentConversationSearchCore.ConversationResult) {
+        guard let conv = conversationStore.conversation(for: result.conversationID) else { return }
+        selectConversation(conv)
+    }
+
+    private func jumpToSearchHit(_ result: AgentConversationSearchCore.ConversationResult,
+                                 hit: AgentConversationSearchCore.Hit, query: String) {
+        guard let conv = conversationStore.conversation(for: result.conversationID) else { return }
+        let alreadyCurrent = sessionStore.conversationId == conv.id
+        selectConversation(conv)
+        guard let messageID = hit.messageID else { return }
+        let info: [String: Any] = [
+            "conversationID": conv.id.uuidString,
+            "messageID": messageID.uuidString,
+            "query": query,
+        ]
+        if alreadyCurrent {
+            NotificationCenter.default.post(name: .agentJumpToMessage, object: nil, userInfo: info)
+        } else {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                NotificationCenter.default.post(name: .agentJumpToMessage, object: nil, userInfo: info)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var searchResultsSection: some View {
+        let query = AgentConversationSearchCore.cleanQuery(searchText)
+        if query.count < AgentConversationSearchCore.minQueryChars {
+            searchHintState(String(localized: "Type at least 2 characters to search conversations."))
+        } else if searchFailure == .queryTooLong {
+            searchHintState(String(localized: "Search text is too long."))
+        } else if let failure = searchFailure {
+            searchHintState(failure.code)
+        } else if let outcome = searchOutcome {
+            if outcome.results.isEmpty {
+                searchHintState(String(localized: "No conversations match."))
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(outcome.results.enumerated()), id: \.element.conversationID) { index, result in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Button {
+                                    selectSearchConversation(result)
+                                } label: {
+                                    searchResultHeader(result)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("agent.sidebar.search.result.\(index)")
+                                ForEach(Array(result.hits.enumerated()), id: \.offset) { hitIndex, hit in
+                                    Button {
+                                        jumpToSearchHit(result, hit: hit, query: outcome.query)
+                                    } label: {
+                                        searchHitRow(hit)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("agent.sidebar.search.hit.\(index).\(hitIndex)")
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                }
+            }
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 14)
+        }
+    }
+
+    private func searchHintState(_ text: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16))
+                .foregroundStyle(.tertiary)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.top, 18)
+        .accessibilityIdentifier("agent.sidebar.search.empty")
+    }
+
+    private func searchResultHeader(_ result: AgentConversationSearchCore.ConversationResult) -> some View {
+        HStack(spacing: 6) {
+            Text(result.title.isEmpty ? String(localized: "Untitled") : result.title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            if result.messageHitCount > 0 {
+                Text("\(result.messageHitCount)")
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(appAccent)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(appAccent.opacity(0.14)))
+            }
+            if result.hits.contains(where: { $0.matchKind == .archive }) {
+                Image(systemName: "archivebox")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .help(String(localized: "Archived"))
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
+    }
+
+    private func searchHitRow(_ hit: AgentConversationSearchCore.Hit) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: roleIcon(hit.role))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 12)
+            Text(highlightedSnippet(hit.snippet, range: hit.matchRange))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            if hit.matchKind == .archive {
+                Image(systemName: "archivebox")
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(.tertiary)
+                    .help(String(localized: "Archived"))
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 2)
+    }
+
+    private func roleIcon(_ role: String) -> String {
+        switch role {
+        case "user": return "person"
+        case "assistant": return "sparkles"
+        case "tool": return "wrench.and.screwdriver"
+        default: return "gearshape"
+        }
+    }
+
+    /// Builds a fresh AttributedString from UTF-16 slices (never mutates an
+    /// existing AttributedString with stale ranges).
+    private func highlightedSnippet(_ snippet: String, range: Range<Int>?) -> AttributedString {
+        let ns = snippet as NSString
+        guard let range, range.lowerBound >= 0, range.upperBound <= ns.length,
+              range.upperBound > range.lowerBound else {
+            return AttributedString(snippet)
+        }
+        let before = ns.substring(to: range.lowerBound)
+        let mid = ns.substring(with: NSRange(location: range.lowerBound, length: range.count))
+        let after = ns.substring(from: range.upperBound)
+        var out = AttributedString(before)
+        var marked = AttributedString(mid)
+        marked.font = .system(size: 11, weight: .semibold)
+        marked.foregroundColor = appAccent
+        out += marked
+        out += AttributedString(after)
+        return out
     }
 
     /// 侧栏搜索只按标题过滤（轻量切换器口径）；正文级搜索在历史页。

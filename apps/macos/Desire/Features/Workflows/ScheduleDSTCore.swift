@@ -27,7 +27,7 @@ nonisolated enum ScheduleDSTCore {
         case intervalUnaffected = "interval-unaffected"
     }
 
-    enum RiskLevel: String, Codable, Equatable, Sendable {
+    enum RiskLevel: String, Codable, Equatable, Hashable, Sendable {
         case none, low, high
     }
 

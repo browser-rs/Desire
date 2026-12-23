@@ -25,6 +25,7 @@ struct AgentTasksView: View {
     @State private var showAutomationPack = false
     @State private var showTriggerLog = false
     @State private var showTimeZoneBatch = false
+    @State private var showDSTReport = false
     /// 导入结果提示（v0.8.20）。
     @State private var importNote: String?
 
@@ -62,6 +63,9 @@ struct AgentTasksView: View {
         .sheet(isPresented: $showTimeZoneBatch) {
             ScheduleTimeZoneBatchSheet()
         }
+        .sheet(isPresented: $showDSTReport) {
+            ScheduleDSTReportSheet()
+        }
         .toolbar {
             if hidesPageHeader {
                 SwiftUI.ToolbarItem(placement: .automatic) {
@@ -82,6 +86,13 @@ struct AgentTasksView: View {
                     .fixedSize()
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        showDSTReport = true
+                    } label: {
+                        Label(String(localized: "DST Report…"), systemImage: "clock.badge.exclamationmark")
+                    }
+                    .help(String(localized: "DST Report…"))
+                    .accessibilityIdentifier("tasks.dstReport")
                     Button {
                         showTriggerLog = true
                     } label: {
@@ -538,6 +549,11 @@ struct AgentTasksView: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 4) {
+                HoverIcon(systemName: "clock.badge.exclamationmark",
+                          action: { showDSTReport = true },
+                          help: String(localized: "DST Report…"))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("tasks.dstReport")
                 HoverIcon(systemName: "list.bullet.clipboard",
                           action: { showTriggerLog = true },
                           help: String(localized: "Trigger Log…"))
@@ -551,6 +567,7 @@ struct AgentTasksView: View {
                     Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
                     Divider()
                     Button(String(localized: "Time Zones & Offsets…")) { showTimeZoneBatch = true }
+                    Button(String(localized: "DST Report…")) { showDSTReport = true }
                 }
                 Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
                 Button {

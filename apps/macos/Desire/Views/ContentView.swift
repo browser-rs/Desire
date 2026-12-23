@@ -1023,9 +1023,11 @@ struct ContentView: View {
     // MARK: - Actions
 
     /// 通知里那个窗口是不是"站点整屏窗口"（WebKit 为视频/元素全屏自建的
-    /// 窗口）。宿主窗口还没拿到时退回类名判断——两者都不是我们的窗口。
+    /// `WebCoreFullScreenWindow`）。只有这一类窗口才收起浏览器 chrome；其它
+    /// 窗口（Web App、Agent、设置等）进入原生全屏与本窗口无关，不能按
+    /// `window !== hosting` 判断——否则 Web App 全屏会误把浏览器 chrome 收起。
     static func isSiteFullscreenWindow(_ window: NSWindow, hosting: NSWindow?) -> Bool {
-        if let hosting { return window !== hosting }
+        if let hosting, window === hosting { return false }
         return String(describing: type(of: window)).contains("WebCoreFullScreenWindow")
     }
 

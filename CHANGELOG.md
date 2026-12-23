@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Fixed
+
+- **Web App 进入全屏不再误收起浏览器标签栏/工具栏**：`ContentView` 原先在拿到宿主窗口后把所有非宿主窗口的全屏通知都当作 WebKit 站点整屏（`WebCoreFullScreenWindow`），导致任意 Web App 窗口进入原生全屏时浏览器也误入 `isSiteFullScreen` 并隐藏导航 chrome；现在只按 `WebCoreFullScreenWindow` 类判定，Web App/Agent/设置等其它窗口全屏不影响浏览器全屏状态。
+
 ### Added
 
 - **Web Apps 配置迁移包（B-24）**：新增 `.desirewebapps`（schema `desire-webapps-pack/1`）：导出仅包含名称/起始 URL/共享登录/顺序与 manifest 安全快照，明确排除 Cookie、站点数据、历史、启动器与图标；导入前预览 new/unchanged/conflict/invalid，冲突逐行 Skip/Replace，应用校验 planID/confirm/store 指纹并可一步撤销；`WebAppsPanel` 菜单与导入 Sheet、桥 `POST /webapps/pack/export|preview|apply|undo`。

@@ -106,6 +106,10 @@
     chrome），由 `NSWindow.didEnter/ExitFullScreenNotification` **按窗口身份**
     区分（`Self.isSiteFullscreenWindow(_:hosting:)`）。原先只用一个
     `isFullScreen` 一视同仁地收 chrome，用户实测"全屏时没有 tab 栏，很难用"。
+    注意：站点整屏只认 `WebCoreFullScreenWindow` 类名；其它窗口（Web App、
+    Agent、设置等）进入原生全屏不改变浏览器状态——2026-12-24 修复过
+    "Web App 全屏导致浏览器也收起导航栏"，根因是曾用 `window !== hosting`
+    把所有非宿主窗口都当成站点整屏。
   - VisionKit 图像分析（Live Text）已关（`config.setValue(false, forKey:
     "systemTextExtractionEnabled")`）：WebKit 对视频帧自动跑文本提取并在
     webview 里装 VKC 浮层，该浮层在布局过渡中以 0×0 bounds 算出 NaN

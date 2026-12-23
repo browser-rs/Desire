@@ -30,6 +30,8 @@ struct AgentWindowSidebar: View {
     /// 目的地导航（收件箱…摘录库）默认折叠：会话列表上移，不被 10 行导航压到下面。
     @State private var workspaceExpanded = AppPrefs.defaults.bool(
         forKey: "agent.window.workspaceExpanded")
+    /// 会话行左右滑动（编辑/删除）的协调器。
+    @StateObject private var swipeCoordinator = ConversationSwipeCoordinator()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,6 +48,7 @@ struct AgentWindowSidebar: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .background(ConversationSwipeScrollMonitor(coordinator: swipeCoordinator))
     }
 
     private var workspaceSection: some View {
@@ -309,8 +312,8 @@ struct AgentWindowSidebar: View {
 
     /// 原生 `List(selection:)`：选中态直接绑定"当前会话"——点行即切换，
     /// 其他宿主装载了别的会话时高亮也跟着走。行不自绘高亮（系统画）。
-    /// 多选模式（v0.8.67）走独立 List：selection = Set<UUID>（⌘/Shift 点选），
-    /// 行 contextMenu 隐藏（批量工具条在头部）。
+    /// 左右滑动（编辑/删除）由 `ConversationSwipeRow` 自管横向事件与行偏移
+    /// （SwiftUI 的 `.swipeActions` 在 macOS 侧栏风格 List 上不响应滑动）。
     @ViewBuilder
     private var conversationList: some View {
         if multiSelectMode {
@@ -318,47 +321,20 @@ struct AgentWindowSidebar: View {
                 ForEach(groups) { group in
                     Section(group.title) {
                         ForEach(group.items) { conv in
-                            AgentWindowSidebarRow(
-                                conversation: conv,
-                                isCurrent: conv.id == sessionStore.conversationId,
-                                lineage: ConversationForkCore.summary(
-                                    for: conv.id, in: conversationStore.conversations)
-                            )
+                            ConversationSwipeRow(
+                                id: conv.id,
+                                coordinator: swipeCoordinator,
+                                onEdit: { renameConversation(conv) },
+                                onDelete: { confirmDelete(conv) }
+                            ) {
+                                AgentWindowSidebarRow(
+                                    conversation: conv,
+                                    isCurrent: conv.id == sessionStore.conversationId,
+                                    lineage: ConversationForkCore.summary(
+                                        for: conv.id, in: conversationStore.conversations)
+                                )
+                            }
                             .tag(conv.id)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                confirmDelete(conv)
-                            } label: {
-                                Label(String(localized: "Delete"), systemImage: "trash")
-                            }
-                            .accessibilityIdentifier("agent.conversation.swipe.delete")
-                        }
-                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                            Button {
-                                renameConversation(conv)
-                            } label: {
-                                Label(String(localized: "Edit"), systemImage: "pencil")
-                            }
-                            .tint(appAccent)
-                            .accessibilityIdentifier("agent.conversation.swipe.edit")
-                        }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    confirmDelete(conv)
-                                } label: {
-                                    Label(String(localized: "Delete"), systemImage: "trash")
-                                }
-                                .accessibilityIdentifier("agent.conversation.swipe.delete")
-                            }
-                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                Button {
-                                    renameConversation(conv)
-                                } label: {
-                                    Label(String(localized: "Edit"), systemImage: "pencil")
-                                }
-                                .tint(appAccent)
-                                .accessibilityIdentifier("agent.conversation.swipe.edit")
-                            }
                         }
                     }
                 }
@@ -387,12 +363,19 @@ struct AgentWindowSidebar: View {
             ForEach(groups) { group in
                 Section(group.title) {
                     ForEach(group.items) { conv in
-                        AgentWindowSidebarRow(
-                            conversation: conv,
-                            isCurrent: conv.id == sessionStore.conversationId,
-                            lineage: ConversationForkCore.summary(
-                                for: conv.id, in: conversationStore.conversations)
-                        )
+                        ConversationSwipeRow(
+                            id: conv.id,
+                            coordinator: swipeCoordinator,
+                            onEdit: { renameConversation(conv) },
+                            onDelete: { confirmDelete(conv) }
+                        ) {
+                            AgentWindowSidebarRow(
+                                conversation: conv,
+                                isCurrent: conv.id == sessionStore.conversationId,
+                                lineage: ConversationForkCore.summary(
+                                    for: conv.id, in: conversationStore.conversations)
+                            )
+                        }
                         .tag(conv.id)
                         .contextMenu {
                             Button("Open") {

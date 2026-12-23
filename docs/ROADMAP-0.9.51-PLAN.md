@@ -1,6 +1,6 @@
 # v0.9.51 规划稿（2026-12-24）—— 接得稳 · 查得清 · 带得走
 
-> **状态**：**实施完成，未发版（2026-12-24）**。分支 `feat/v0.9.51`；八项实现与验证见 §14（harness 10757/0、定向 E2E 87/87、Debug 构建成功；未推送/未合 main/未发版）。规划提交见 `main` `be86a6da`（规划阶段只写文档与索引）。
+> **状态**：**已发版（2026-12-24，tag `v0.9.51` → `2222a668` / 构建 692 / 闸门回执 `ba202eb5`）**。分支 `release/v0.9.51` 已冻结并合回 `main` 推送；八项实现与验证见 §14、发版记录见 §15（harness 10757/0、定向 E2E 87/87、稳定自签双架构 Release 各 6 条警告非阻塞、冒烟 48/48）。规划提交见 `main` `be86a6da`。
 > **基线**：v0.9.50 已发版（2026-12-22，tag `v0.9.50` → `80a81418` / 构建 691 / 闸门回执 `1248facb`）；`origin/main` = `6c8c1080`（发版回填）。当前工作区 `main` = **`440e9be1`**，领先 `origin/main` 18 个未发布提交，含本版**先行专项**（见 §0.5）——APIDebug 工作台重做、Web Apps 悬浮球整理（拖拽排序/编辑/滑动）、地址栏 `desire://` 高亮、视频播放器悬浮控制条与捏合缩放、Agent 能力页性能与 Agent 窗口原生 `NavigationSplitView`/每页原生 toolbar/侧栏/大纲/快捷行。本稿按 `440e9be1` 逐项 grep/读码复核，确认无重复机制后立项。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.14（F-21 保留候补）、§2.15、§3.1/§3.2 后续方向、[ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md)、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助，不是事实结论或范围约束；合理候选未进本版仍登记候补池（§12.2）。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.51`；planning 提交只在文档/索引，不预占实现。
@@ -1315,6 +1315,10 @@ PromotionCalendarICSImportSheet（660×580）
 
 ---
 
-## 15. 发版记录（待发版）
+## 15. 发版记录（2026-12-24）
 
-（未发版。用户明确说「发」后按 `docs/VERSION-PLANNING.md` §4.2/§5 与 AGENTS「发布流程」执行并回填；tag 指到已验证 SHA；本规划不预填版本号/构建号/资产哈希。）
+- 用户说「发」后，用户反馈 **Web App 窗口进入全屏时浏览器也误收起导航栏/工具栏**（`ContentView.isSiteFullscreenWindow` 用 `window !== hosting` 把所有非宿主窗口全屏当站点整屏）→ 修复 `e88e9e08`（只认 `WebCoreFullScreenWindow`，Web App/Agent/设置等窗口全屏不影响浏览器），Debug 构建通过，`docs/ARCHITECTURE-DECISIONS.md` 与 CHANGELOG Fixed 同步；随后继续发版。
+- `feat/v0.9.51` 快进合入 `main`；`scripts/release-gates.sh 0.9.51` 回执提交 **`ba202eb5`**（`releaseBuild=passed` 增量 Release 构建通过、警告 6 条非阻塞；`smoke=passed` 48/48；`190/agentEval/perf/harness` 按闸门口径 skipped，harness 由 release.sh 复跑）。
+- `scripts/release.sh 0.9.51` 创建并推送 `release/v0.9.51`，冻结提交 **`2222a668f701aa0d94f777197f126a872d480a5b`**（版本 0.9.51 / 构建 692）；脚本内 harness **10757/0**、本地化 **11356** 键、What's New **57** 条最新 0.9.51、Rust fmt/clippy/test 全过。
+- 稳定自签 `Desire Local Signing`（`~/.config/desire-signing/env.sh`，未启用已吊销 Apple 证书）双架构 Release 成功（各 6 条非阻塞警告）：arm64 **85,870,746 B** `a7dfc29bd8f0144dcefea33b16aad2ecd02c46f4d218062f622953495308c9c8`；x86_64 **90,334,656 B** `7b92e1894753d5afed7bafe5d22c67dda406aa63bbc0d509f4af1486c994e432`；`SHASUMS256.txt` 195 B `d37dead973b80ec50dae1bb06bd5853c3ff05158ca7e9d50633ca60f391263da`；`rollout.json` 35 B `d2b3da2b2898f1bb65ffe787d5e961941cd60fe665c08fc78a073529be2dc0da`。无 Rosetta 跳过 x86_64 sidecar/CLI 执行握手，架构与签名已校验；上传回验三方 digest 一致、解包版本/架构通过。
+- tag `v0.9.51` → `2222a668f701aa0d94f777197f126a872d480a5b`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.51 ；`release/v0.9.51` 已合回 `main` 并推送。发布过程未触碰 `/Applications/Desire.app`；发布前已跑新定向 E2E 87/87 与回归 8 面全过，Release 闸门冒烟 48/48。

@@ -314,6 +314,18 @@ final class WebAppStore: ObservableObject {
         DiskStore.save(apps, key: storageKey)
     }
 
+    /// 配置迁移包应用/撤销（v0.9.51 B-24）：一次替换全集并只保存一次，
+    /// 不调用 remove()、不触碰 WebKit 数据仓/启动器文件/图标文件。
+    func replaceAllForPackApply(_ next: [WebApp]) {
+        apps = next
+        save()
+    }
+
+    /// 测试/诊断用：仅清理迁移包服务内存态。
+    func reloadFromDiskForTesting() {
+        apps = DiskStore.load([WebApp].self, key: storageKey) ?? []
+    }
+
     // MARK: - 启动台启动器（v0.8.95 件 2）
 
     /// 启动器目录：封闭实例落 `<dataDir>/Launchers`，正常安装落 `~/Applications/Desire`。

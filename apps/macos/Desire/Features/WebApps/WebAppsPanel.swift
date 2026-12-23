@@ -14,11 +14,13 @@ struct WebAppsPanel: View {
     private enum ActiveSheet: Identifiable {
         case update(WebApp)
         case edit(WebApp)
+        case packImport
 
         var id: String {
             switch self {
             case .update(let app): return "update-\(app.id.uuidString)"
             case .edit(let app): return "edit-\(app.id.uuidString)"
+            case .packImport: return "pack-import"
             }
         }
     }
@@ -62,6 +64,8 @@ struct WebAppsPanel: View {
                 WebAppManifestUpdateSheet(appID: app.id)
             case .edit(let app):
                 WebAppEditSheet(app: app)
+            case .packImport:
+                WebAppPackImportSheet()
             }
         }
     }
@@ -130,6 +134,24 @@ struct WebAppsPanel: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
+            Menu {
+                Button(String(localized: "Export Configuration…")) { exportConfiguration() }
+                    .disabled(store.apps.isEmpty)
+                    .accessibilityIdentifier("webapp.pack.export")
+                Button(String(localized: "Import Configuration…")) {
+                    activeSheet = .packImport
+                }
+                .accessibilityIdentifier("webapp.pack.import")
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Export or import Web Apps configuration"))
             Button {
                 dismiss()
             } label: {
@@ -145,6 +167,23 @@ struct WebAppsPanel: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
+    }
+
+    private func exportConfiguration() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "WebApps.\(WebAppPackCore.fileExtension)"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        switch WebAppPackService.export(to: url) {
+        case .success:
+            break
+        case .failure(let failure):
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Export failed")
+            alert.informativeText = failure.code
+            alert.alertStyle = .warning
+            alert.runModal()
+        }
     }
 
     private var searchField: some View {

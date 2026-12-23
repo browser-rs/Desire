@@ -1561,6 +1561,7 @@ final class AutomationServer {
         eps.append(contentsOf: v0948EndpointCatalog())
         eps.append(contentsOf: v0949EndpointCatalog())
         eps.append(contentsOf: v0950EndpointCatalog())
+        eps.append(contentsOf: v0951EndpointCatalog())
         eps.append(contentsOf: webAppsOrganizeEndpointCatalog())
         return eps
     }()
@@ -1646,6 +1647,10 @@ final class AutomationServer {
         do {
             if let handled = await Self.webAppsOrganizeEndpoint(method: method, path: path,
                                                                query: query, body: body) {
+                return try Self.json(handled)
+            }
+            if let handled = await Self.v0951Endpoint(method: method, path: path,
+                                                     query: query, body: body) {
                 return try Self.json(handled)
             }
             if let handled = await Self.v0950Endpoint(method: method, path: path,

@@ -1,6 +1,6 @@
 # v0.9.51 规划稿（2026-12-24）—— 接得稳 · 查得清 · 带得走
 
-> **状态**：**规划中（2026-12-24）**。本提交只写规划与索引文档，不预占实现、不改代码/测试/本地化/构建；不推送/不发版。
+> **状态**：**实施完成，未发版（2026-12-24）**。分支 `feat/v0.9.51`；八项实现与验证见 §14（harness 10757/0、定向 E2E 87/87、Debug 构建成功；未推送/未合 main/未发版）。规划提交见 `main` `be86a6da`（规划阶段只写文档与索引）。
 > **基线**：v0.9.50 已发版（2026-12-22，tag `v0.9.50` → `80a81418` / 构建 691 / 闸门回执 `1248facb`）；`origin/main` = `6c8c1080`（发版回填）。当前工作区 `main` = **`440e9be1`**，领先 `origin/main` 18 个未发布提交，含本版**先行专项**（见 §0.5）——APIDebug 工作台重做、Web Apps 悬浮球整理（拖拽排序/编辑/滑动）、地址栏 `desire://` 高亮、视频播放器悬浮控制条与捏合缩放、Agent 能力页性能与 Agent 窗口原生 `NavigationSplitView`/每页原生 toolbar/侧栏/大纲/快捷行。本稿按 `440e9be1` 逐项 grep/读码复核，确认无重复机制后立项。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.14（F-21 保留候补）、§2.15、§3.1/§3.2 后续方向、[ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md)、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助，不是事实结论或范围约束；合理候选未进本版仍登记候补池（§12.2）。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.51`；planning 提交只在文档/索引，不预占实现。
@@ -1298,9 +1298,20 @@ PromotionCalendarICSImportSheet（660×580）
 
 ---
 
-## 14. 实施记录（待实施）
+## 14. 实施记录（2026-12-24，实现完成，未发版）
 
-（未开始。实施后按 `docs/VERSION-PLANNING.md` 在此追加每项验证数字、偏差、边界、回归记录；不改写 §1–§13 规划结论。）
+- **分支**：`feat/v0.9.51`（从 `main` `be86a6da` 规划提交切出；未推送/未合 main/未发版）。实现提交：`0b922db2`（八项纯逻辑 Core + `testV0951Core`）→ `3cacd80a`（F-21）→ `a7d23bc8`（O-24）→ `9b99024e`（A-22）→ `35a360e8`（W-23）→ `92c6fdc3`（B-24）→ `051faf53`（V-23）→ `4675049e`（I-22）→ `3298d909`（P-23）→ 收口提交（桥/测试/本地化/文档）。
+- **八项落地**：① B-24 `WebAppPackCore/Service` + `.desirewebapps` 导出/预览/冲突 skip·replace/应用/一步 undo + `WebAppPackImportSheet`/WebAppsPanel 菜单；② A-22 `AgentConversationSearchCore/Service`（标题+活消息+归档、snippet UTF-16 命中范围、每会话 3 条/计数 99/总数 999）+ 侧栏 250ms 防抖结果列表/点击 `.agentJumpToMessage` 跳转 + `GET /conversations/search/hits`；③ F-21 `TaskPageLedgerCore/Service` + `Conversation.taskPageLedger` Optional 字段 + 工具执行前后 hook（新标签记账/关闭/导航/观察）+ SurfaceLock `user takeover` 工具闸 `Error: page-taken-over` + Peek present/resolve 联动 + 桥 5 端点 + `AgentTaskPagesChip`/`AgentTaskPagesSheet`（接管/交还/保留/收尾 dry-run→确认）；④ W-23 `ScheduleDSTCore/Service` + `GET /agent/tasks/dst-report` + `ScheduleDSTReportSheet` + 任务页 toolbar/header 入口；⑤ V-23 `VideoLookLibraryPackCore/Service` + 目录包导出/预览/冲突 skip·rename·replace/回滚/undo + `VideoLookLibraryPackSheet` + `ColorLookSheet` Global 范围按钮；⑥ I-22 `Item.override`/schema `image-batch-watermark/2` 兼容 v1 + Store 覆盖/基础参数 API + 运行/补跑按项有效参数 + `ImageBatchWatermarkOverridesSheet` + 桥 3 端点 + `/manifest` 新增 `effectiveSource/effectiveParams`；⑦ O-24 `XLSXSheetProtectionCore` + Reader/Structure/Writer/Viewer/`editDocument`/sheet-op/conditional 门禁 + `GET /spreadsheet/sheets` 新增 `protected/structureProtected` + Viewer 只读锁条/禁用按钮；⑧ P-23 `PromotionCalendarICSImportCore/Service` + ICS 预览对照/只读外部层文件/清除 + `PromotionCalendarICSImportSheet` + 日历只读外部事件行/显示开关 + 桥 4 端点。
+- **偏差/边界（已实现口径）**：
+  - F-21：`finish` 执行时跳过窗口最后一张标签（`last-tab-in-window`，避免仓促关窗），其余只关 agent-owned 且未被用户接触/接管/保留/待重观察的页；接管期间 SurfaceLock 既有检查提前返回 `Error: page-taken-over`（Peek 文案保持原样）；交还后 `PageObservationCache`/`PageSnapshotLedger` 失效（旧 ref 走既有 `stale-ref`），下一次成功 `getPageSnapshot`/`readTab`/导航清 `needsReobserve`；账本只在真实桥/工具/Peek 路径懒创建，旧会话缺键 nil；未做任务结束自动收尾（仅 UI/桥显式确认）。
+  - A-22：侧栏搜索框支持 Return 打开首条命中、Esc 清空；未做 ↑/↓ 结果高亮导航（计划线框里的键盘上下移动未实现）；标题命中仅切换会话，消息命中复用既有 `.agentJumpToMessage` 跳转并打开查找框；归档命中来自现有 10s 缓存；搜索在后台 detached 任务执行但文档快照（含归档读盘）仍在主线程构建。
+  - W-23：`ScheduleDSTCore` 复用 `TaskCalendar.upcoming` 的实际结果；发现并如实报告现有 `TaskCalendar` 在 gap 日之后会把 03:30 顺延带入后续日期（分类为 `gap-shifted`、delta=60，不改调度器行为）；`once` 未来事件分类 `none`；`everyMinutes` 为 `interval-unaffected` 且 risk none；禁用任务仍出现在报告。
+  - B-24：导出总会写入 `manualOrder`（按 `orderedApps()` 顺序），因此导入包通常触发重排（`orderWillChange` 可能为 true）；`replace` 保留既有 id/登录数据/启动器/图标路径；undo 仅恢复配置数组，不删除 WebKit 数据仓/启动器文件；E2E 覆盖字段白名单/新应用/应用/撤销，冲突分类由 harness 覆盖。
+  - V-23：E2E 覆盖无 LUT 的全局 Look 导出/冲突/rename/undo（含 LUT 资产 pack/哈希/校验由 harness `testV0951Core` 覆盖）；`undo` 在 apply 后库又被修改时返回 `undo-stale`；`replace` 需 `confirmReplace=true`；工程 Look 包端点未改。
+  - I-22：只有非运行态且非 done 项可覆盖（`job-active`/`item-done`）；`updateBaseOperation` 无论是否影响 0 项都会保存新基础参数；非法 override 项在运行/补跑时失败 `invalid-override` 且不输出；补跑生成新 job 时继承每项 override。
+  - O-24：`sheetProtection` 启用按 `sheet="1|true"`（缺省/0 不降级但保留 XML）；`workbookProtection lockStructure=1` 保守拦截 sheet-op 的全部结构操作（add/duplicate/rename/delete/move/hide/unhide）；保护表 duplicate/move 保守拒绝；不解析/不校验/不解除密码；Agent `editDocument` 与 bridge conditional 在写前读保护并返回 `sheet-protected` 零写；Viewer 保护表只读条 `spreadsheet.protectedBanner`，结构/条件格式按钮禁用。
+  - P-23：RRULE/RDATE/EXDATE/RECURRENCE-ID 不展开并计入 `skippedRecurrence`（不进入外部层）；TZID 未知或日期非法记 `invalid` 行；外部层独立文件 `<dataDir>/storage/Promotion/calendar-external.json`，清除把活动文件移到 `.bak` 且 `externalLayer()` 在活动文件不存在时不再回退 `.bak`（避免清除后仍显示）；外部层只读叠加在 `dayDetail`（`External` 徽标/来源名/显示开关 `promotion.calendar.showExternalLayer`），不改 `PromotionCalendar.entries`/提醒/内部冲突/改期。
+- **验证数字**：harness **10757/0**（新增 `testV0951Core` 八节，`tests/run.sh` 7 个新 Core + manifest 修改；全量 `tests/run.sh` 退出 0）；定向 E2E `tests/v0951-e2e.py` **87/87**（8 区：`webapp-pack` 12/12、`agent-sidebar-search` 6/6、`agent-task-pages` 15/15、`schedule-dst-report` 9/9、`video-look-library-pack` 16/16、`image-watermark-overrides` 10/10、`xlsx-sheet-protection` 8/8、`promotion-calendar-ics-import` 11/11；`bash tests/run-targeted.sh --no-activate` 封闭实例全自动）；Debug arm64 增量构建成功（0 error，构建日志 0 warning）；静态检查：本地化 **11348** 键三语齐全（新增 77 键）、格式 **1422/0**、Sheet 巡检 **193/193**、约定巡检 **2126 文件零违规**、工具名 fixture 351 一致、定向表 **424** 面、`check-routes.py` 1229 documented/1291 dispatch（既有 62 条非阻塞未文档 dispatch 未变）；未做双架构 Release、未发版、未改 CHANGELOG/What's New/Website。
 
 ---
 

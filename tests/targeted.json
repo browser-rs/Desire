@@ -5016,6 +5016,118 @@
           "timeout": 300
         }
       ]
+    },
+    "webapp-pack": {
+      "what": "v0.9.51 B-24 Web Apps 配置迁移包导出/预览/应用/撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "webapp-pack"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "agent-sidebar-search": {
+      "what": "v0.9.51 A-22 侧栏会话全文搜索命中/片段范围/标题命中",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "agent-sidebar-search"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "agent-task-pages": {
+      "what": "v0.9.51 F-21 任务页账本/接管/交还/收尾计划/用户页保留",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "agent-task-pages"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "schedule-dst-report": {
+      "what": "v0.9.51 W-23 定时任务 DST 风险报告只读/分类/时区",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "schedule-dst-report"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-look-library-pack": {
+      "what": "v0.9.51 V-23 全局 Look 库包导出/预览/冲突/撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "video-look-library-pack"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-watermark-overrides": {
+      "what": "v0.9.51 I-22 批量水印逐图覆盖/校验/清除",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "image-watermark-overrides"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "xlsx-sheet-protection": {
+      "what": "v0.9.51 O-24 XLSX 工作表/工作簿保护识别与零写拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "xlsx-sheet-protection"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-calendar-ics-import": {
+      "what": "v0.9.51 P-23 运营日历 ICS 导入对照/只读外部层/清除",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0951-e2e.py",
+            "--only",
+            "promotion-calendar-ics-import"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

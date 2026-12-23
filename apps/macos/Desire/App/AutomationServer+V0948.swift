@@ -239,11 +239,13 @@ extension AutomationServer {
             return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
         }
         do {
-            let sheets = try XLSXSheetStructureService.inspect(path: path)
-            return ["ok": true, "sheets": sheets.enumerated().map { index, s in
+            let detailed = try XLSXSheetStructureService.inspectDetailed(path: path)
+            let sheets = detailed.sheets
+            return ["ok": true, "structureProtected": detailed.structureProtected,
+                    "sheets": sheets.enumerated().map { index, s in
                 ["key": s.partPath, "name": s.name, "sheetId": s.sheetID,
                  "ordinal": index + 1, "visibility": s.visibility.rawValue,
-                 "visible": s.visibility == .visible] as [String: Any]
+                 "visible": s.visibility == .visible, "protected": s.protected] as [String: Any]
             }]
         } catch let failure as XLSXSheetStructureService.Failure {
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
@@ -417,6 +419,18 @@ extension AutomationServer {
             var out = obj
             out["ok"] = true
             out["jobState"] = job.state.rawValue
+            if var items = out["items"] as? [[String: Any]] {
+                for idx in items.indices where idx < manifest.items.count {
+                    let item = manifest.items[idx]
+                    items[idx]["effectiveSource"] = ImageBatchWatermarkManifestCore.effectiveSource(for: item)
+                    let effective = ImageBatchWatermarkManifestCore.effectiveParams(for: item, manifest: manifest)
+                    if let paramsData = try? JSONEncoder().encode(effective),
+                       let paramsObj = try? JSONSerialization.jsonObject(with: paramsData, options: [.fragmentsAllowed]) as? [String: Any] {
+                        items[idx]["effectiveParams"] = paramsObj
+                    }
+                }
+                out["items"] = items
+            }
             return out
         }
     }

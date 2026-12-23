@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.51] - 2026-12-24
 ### Fixed
 
 - **Web App 进入全屏不再误收起浏览器标签栏/工具栏**：`ContentView` 原先在拿到宿主窗口后把所有非宿主窗口的全屏通知都当作 WebKit 站点整屏（`WebCoreFullScreenWindow`），导致任意 Web App 窗口进入原生全屏时浏览器也误入 `isSiteFullScreen` 并隐藏导航 chrome；现在只按 `WebCoreFullScreenWindow` 类判定，Web App/Agent/设置等其它窗口全屏不影响浏览器全屏状态。

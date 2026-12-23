@@ -50,6 +50,10 @@ enum XLSXSheetStructureService {
     }
 
     static func inspect(path: String) throws -> [XLSXSheetStructureCore.SheetRef] {
+        try inspectDetailed(path: path).sheets
+    }
+
+    static func inspectDetailed(path: String) throws -> (sheets: [XLSXSheetStructureCore.SheetRef], structureProtected: Bool) {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         guard url.pathExtension.lowercased() == "xlsx" else {
             throw Failure(core: .unsupportedFile)
@@ -70,7 +74,13 @@ enum XLSXSheetStructureService {
         let workbook = try readText(dir.appendingPathComponent("xl/workbook.xml"))
         let rels = try readText(dir.appendingPathComponent("xl/_rels/workbook.xml.rels"))
         switch XLSXSheetStructureCore.parseWorkbook(workbookXML: workbook, relsXML: rels) {
-        case .success(let info): return info.sheets
+        case .success(var info):
+            for idx in info.sheets.indices {
+                if let text = try? String(contentsOf: dir.appendingPathComponent(info.sheets[idx].partPath), encoding: .utf8) {
+                    info.sheets[idx].protected = XLSXSheetProtectionCore.isSheetProtected(sheetXML: text)
+                }
+            }
+            return (info.sheets, info.structureProtected)
         case .failure(let failure): throw Failure(core: failure)
         }
     }
@@ -219,8 +229,26 @@ enum XLSXSheetStructureService {
                 with: "", options: .regularExpression)
         }
 
+        // O-24: 工作表/工作簿保护门禁——在任何写/备份之前 fail-closed。
+        let workbookLocked = info.structureProtected
+        func sheetIsProtected(_ ordinal: Int) -> Bool {
+            guard ordinal >= 1, ordinal <= info.sheets.count else { return false }
+            let part = dir.appendingPathComponent(info.sheets[ordinal - 1].partPath)
+            guard let text = try? String(contentsOf: part, encoding: .utf8) else { return false }
+            return XLSXSheetProtectionCore.isSheetProtected(sheetXML: text)
+        }
+        func protectedFailure(_ workbookScope: Bool) -> Failure {
+            if workbookScope {
+                return Failure("sheet-protected",
+                               String(localized: "The workbook structure is protected — changes are read-only here."))
+            }
+            return Failure("sheet-protected",
+                           String(localized: "This worksheet is protected — changes are read-only here."))
+        }
+
         switch op {
         case .add(let name, let after):
+            if workbookLocked { throw protectedFailure(true) }
             if let after, after != 0, after > info.sheets.count {
                 throw Failure(core: .invalidIndex)
             }
@@ -243,6 +271,8 @@ enum XLSXSheetStructureService {
             guard ordinal >= 1, ordinal <= info.sheets.count else {
                 throw Failure(core: .invalidIndex)
             }
+            if workbookLocked { throw protectedFailure(true) }
+            if sheetIsProtected(ordinal) { throw protectedFailure(false) }
             let sourceRef = info.sheets[ordinal - 1]
             guard let sourceXML = try? String(contentsOf: dir.appendingPathComponent(sourceRef.partPath), encoding: .utf8) else {
                 throw Failure(core: .malformedWorkbook)
@@ -266,6 +296,8 @@ enum XLSXSheetStructureService {
             guard ordinal >= 1, ordinal <= info.sheets.count else {
                 throw Failure(core: .invalidIndex)
             }
+            if workbookLocked { throw protectedFailure(true) }
+            if sheetIsProtected(ordinal) { throw protectedFailure(false) }
             let oldName = info.sheets[ordinal - 1].name
             let newWorkbook: String
             switch XLSXSheetStructureCore.rename(
@@ -308,6 +340,11 @@ enum XLSXSheetStructureService {
             applyRecalc()
 
         case .delete(let ordinal):
+            guard ordinal >= 1, ordinal <= info.sheets.count else {
+                throw Failure(core: .invalidIndex)
+            }
+            if workbookLocked { throw protectedFailure(true) }
+            if sheetIsProtected(ordinal) { throw protectedFailure(false) }
             let plan: XLSXSheetStructureCore.DeletePlan
             switch XLSXSheetStructureCore.delete(
                 workbookXML: workbook, relsXML: rels, contentTypesXML: types,
@@ -325,6 +362,8 @@ enum XLSXSheetStructureService {
             applyRecalc()
 
         case .move(let ordinal, let to):
+            if workbookLocked { throw protectedFailure(true) }
+            if sheetIsProtected(ordinal) || sheetIsProtected(to) { throw protectedFailure(false) }
             let newWorkbook: String
             switch XLSXSheetStructureCore.reorder(
                 workbookXML: workbook, relsXML: rels, from: ordinal, to: to) {
@@ -335,11 +374,15 @@ enum XLSXSheetStructureService {
             clearCalcChainIfNeeded()
             applyRecalc()
         case .hide(let ordinal):
+            if workbookLocked { throw protectedFailure(true) }
+            if sheetIsProtected(ordinal) { throw protectedFailure(false) }
             switch XLSXSheetStructureCore.hide(workbookXML: workbook, relsXML: rels, ordinal: ordinal) {
             case .success(let value): workbook = value
             case .failure(let failure): throw Failure(core: failure)
             }
         case .show(let ordinal):
+            if workbookLocked { throw protectedFailure(true) }
+            if sheetIsProtected(ordinal) { throw protectedFailure(false) }
             switch XLSXSheetStructureCore.show(workbookXML: workbook, relsXML: rels, ordinal: ordinal) {
             case .success(let value): workbook = value
             case .failure(let failure): throw Failure(core: failure)
@@ -409,7 +452,13 @@ enum XLSXSheetStructureService {
                 throw Failure("io-failed", String(localized: "Could not write the output workbook."))
             }
         }
-        return Outcome(outputURL: destination, sheets: finalInfo.sheets,
+        var finalSheets = finalInfo.sheets
+        for idx in finalSheets.indices {
+            if let text = try? String(contentsOf: verifyDir.appendingPathComponent(finalSheets[idx].partPath), encoding: .utf8) {
+                finalSheets[idx].protected = XLSXSheetProtectionCore.isSheetProtected(sheetXML: text)
+            }
+        }
+        return Outcome(outputURL: destination, sheets: finalSheets,
                        formulaRewrite: formulaRewriteStats)
     }
 

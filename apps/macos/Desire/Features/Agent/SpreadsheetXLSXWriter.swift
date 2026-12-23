@@ -522,6 +522,13 @@ nonisolated enum SpreadsheetXLSXWriter {
             guard fm.fileExists(atPath: part.path) else { return false }
             do {
                 let original = (try? String(contentsOf: part, encoding: .utf8)) ?? ""
+                if XLSXSheetProtectionCore.isSheetProtected(sheetXML: original) {
+                    // O-24：保护表任何单元格改动都拒绝（调用方应先预检给出 sheet-protected）。
+                    guard let originalRows = sheet.originalRows else { return false }
+                    let changed = changedRefs(rows: sheet.rows, originalRows: originalRows,
+                                              rowNumbers: sheet.rowNumbers)
+                    if !changed.isEmpty { return false }
+                }
                 if let originalRows = sheet.originalRows {
                     let locked = lockedFormulaCells(in: original)
                     if !locked.isDisjoint(with: changedRefs(rows: sheet.rows,
@@ -583,11 +590,21 @@ nonisolated enum SpreadsheetXLSXWriter {
         var structure: SpreadsheetStructureCore.Structure
     }
 
-    enum StructureError: LocalizedError {
+    enum StructureError: LocalizedError, Equatable {
         case message(String)
+        case sheetProtected
+        case workbookStructureProtected
         var errorDescription: String? {
             switch self {
             case .message(let text): return text
+            case .sheetProtected: return "sheet-protected: this worksheet is protected — changes are read-only here."
+            case .workbookStructureProtected: return "sheet-protected: the workbook structure is protected — changes are read-only here."
+            }
+        }
+        var code: String? {
+            switch self {
+            case .sheetProtected, .workbookStructureProtected: return "sheet-protected"
+            case .message: return nil
             }
         }
     }
@@ -620,6 +637,9 @@ nonisolated enum SpreadsheetXLSXWriter {
               let sheetXML = try? String(contentsOf: sheetPart, encoding: .utf8) else {
             throw StructureError.message(
                 "worksheet part \(partPath) not found")
+        }
+        if !edits.isEmpty, XLSXSheetProtectionCore.isSheetProtected(sheetXML: sheetXML) {
+            throw StructureError.sheetProtected
         }
         let partURL = URL(fileURLWithPath: partPath)
         let relsPart = dir.appendingPathComponent(
@@ -718,6 +738,10 @@ nonisolated enum SpreadsheetXLSXWriter {
               let sheetXML = try? String(contentsOf: sheetPart, encoding: .utf8) else {
             throw StructureError.message(
                 "worksheet part \(partPath) not found")
+        }
+        if (!rules.isEmpty || !removing.isEmpty),
+           XLSXSheetProtectionCore.isSheetProtected(sheetXML: sheetXML) {
+            throw StructureError.sheetProtected
         }
         let stylesPart = dir.appendingPathComponent("xl/styles.xml")
         let stylesXML = try? String(contentsOf: stylesPart, encoding: .utf8)

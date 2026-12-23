@@ -123,6 +123,12 @@ extension AutomationServer {
         let output: URL? = Self.string(body, "output").flatMap {
             $0.isEmpty ? nil : URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)
         }
+        if SpreadsheetReader.readXLSX(from: source, sheetIndex: sheet,
+                                      maxRows: 1, maxCols: 1)?.isProtected == true {
+            return ["ok": false, "code": "sheet-protected", "scope": "sheet",
+                    "error": "Error: sheet-protected",
+                    "message": String(localized: "This worksheet is protected — changes are read-only here.")]
+        }
         do {
             let outcome = try SpreadsheetXLSXWriter.patchConditional(
                 file: source, sheetIndex: sheet, adding: adding, removing: removing,

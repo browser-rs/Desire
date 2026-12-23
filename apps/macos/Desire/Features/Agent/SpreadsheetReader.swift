@@ -34,6 +34,10 @@ nonisolated enum SpreadsheetReader {
         /// CSV/TSV 读取方言（v0.9.46 O-21）：分隔符/编码/BOM/换行/末尾换行；
         /// xlsx 与旧调用方为 nil（保存时回落默认）。
         var textDialect: SpreadsheetTextDialectCore.SpreadsheetTextDialect? = nil
+        /// 工作表保护（v0.9.51 O-24）：`sheetProtection` 原始摘要；nil = 旧调用方/无。
+        var protection: XLSXSheetProtectionCore.SheetProtection? = nil
+
+        var isProtected: Bool { protection?.isEnabled == true }
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -130,16 +134,18 @@ nonisolated enum SpreadsheetReader {
             sheetXML: String(decoding: sheetXML, as: UTF8.self),
             relsXML: unzipEntry(url, "xl/worksheets/_rels/sheet\(index).xml.rels")
                 .map { String(decoding: $0, as: UTF8.self) })
+        let sheetText = String(decoding: sheetXML, as: UTF8.self)
         let stylesXML = unzipEntry(url, "xl/styles.xml")
             .map { String(decoding: $0, as: UTF8.self) }
-        let conditional = XlsxConditionalCore.parse(
-            sheetXML: String(decoding: sheetXML, as: UTF8.self), stylesXML: stylesXML)
+        let conditional = XlsxConditionalCore.parse(sheetXML: sheetText, stylesXML: stylesXML)
+        let protection = XLSXSheetProtectionCore.parseSheetProtection(sheetXML: sheetText)
         return Sheet(name: name, rows: rows, truncatedRows: truncated,
                      formulas: formulas, displayRows: displayRows, date1904: date1904,
                      rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)),
                      structure: structure.isEmpty ? nil : structure,
                      conditional: conditional,
-                     calcSettings: calcSettings)
+                     calcSettings: calcSettings,
+                     protection: protection)
     }
 
     /// 结构（v0.9.19 ⑦-1）：只解析、不判断空。

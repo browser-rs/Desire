@@ -19,10 +19,14 @@ nonisolated enum XLSXSheetStructureCore {
         var partPath: String
         var ordinal: Int
         var visibility: Visibility = .visible
+        /// 工作表保护（v0.9.51 O-24）：inspect/桥填充；解析层默认 false。
+        var protected: Bool = false
     }
 
     struct WorkbookInfo: Equatable, Sendable {
         var sheets: [SheetRef]
+        /// workbookProtection.lockStructure（v0.9.51 O-24）。
+        var structureProtected: Bool = false
     }
 
     enum Failure: Error, Equatable, Sendable {
@@ -174,7 +178,8 @@ nonisolated enum XLSXSheetStructureCore {
                                    visibility: visibility))
         }
         guard !sheets.isEmpty else { return .failure(.malformedWorkbook) }
-        return .success(WorkbookInfo(sheets: sheets))
+        let structureLocked = XLSXSheetProtectionCore.parseWorkbookProtection(workbookXML: workbookXML)?.lockStructure == true
+        return .success(WorkbookInfo(sheets: sheets, structureProtected: structureLocked))
     }
 
     /// 展示顺序（1-based）→ 实际 worksheet 部件路径；workbook/rels 不可用时回落旧约定。

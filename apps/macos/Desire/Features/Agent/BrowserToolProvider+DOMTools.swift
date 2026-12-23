@@ -4927,6 +4927,10 @@ extension BrowserToolProvider {
                     guard !adding.isEmpty || !removing.isEmpty else {
                         return Self.fail("op=conditional needs add:[rule] and/or remove:[ruleIndex]")
                     }
+                    if SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheetIndex,
+                                                  maxRows: 1, maxCols: 1)?.isProtected == true {
+                        return Self.fail("sheet-protected: worksheet \(sheetIndex) is protected — read-only here")
+                    }
                     let before = try? Data(contentsOf: fileURL)
                     do {
                         let outcome = try SpreadsheetXLSXWriter.patchConditional(
@@ -5273,6 +5277,9 @@ extension BrowserToolProvider {
                     let names = SpreadsheetReader.sheetList(of: fileURL)
                     guard names.indices.contains(sheetIndex - 1) else {
                         return Self.fail("No worksheet \(sheetIndex) — available: \(names.map(\.name).joined(separator: ", "))")
+                    }
+                    if sheet.isProtected {
+                        return Self.fail("sheet-protected: worksheet \(sheetIndex) (\(sheet.name)) is protected — read-only here")
                     }
                 }
                 let originalRows = sheet.rows

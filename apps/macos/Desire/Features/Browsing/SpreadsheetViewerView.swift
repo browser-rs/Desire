@@ -101,11 +101,30 @@ struct SpreadsheetViewerView: View {
     @State private var paneHasBodyRows = true
     /// CSV/TSV 读取方言（v0.9.46 O-21）：保存按原分隔符/编码/BOM/换行写回。
     @State private var activeTextDialect: SpreadsheetTextDialectCore.SpreadsheetTextDialect?
+    /// 每表保护状态（v0.9.51 O-24）：保护表只读，写前 fail-closed。
+    @State private var sheetProtections: [Int: XLSXSheetProtectionCore.SheetProtection] = [:]
+
+    private var activeSheetProtected: Bool {
+        sheetProtections[activeSheetIndex]?.isEnabled == true
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             toolbar
+            if activeSheetProtected {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                        .foregroundStyle(.orange)
+                    Text(String(localized: "This worksheet is protected — read-only here."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(Color.orange.opacity(0.08))
+                .accessibilityIdentifier("spreadsheet.protectedBanner")
+            }
             if allSheetsHidden {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -168,6 +187,7 @@ struct SpreadsheetViewerView: View {
                 sheetStructures = [:]
                 sheetDisplayRows = [:]
                 sheetCalcSettings = [:]
+                sheetProtections = [:]
                 dirtySheets = []
                 hasUnsavedChanges = false
                 load()
@@ -186,6 +206,7 @@ struct SpreadsheetViewerView: View {
             sheetFormulas = [:]
             sheetDisplayRows = [:]
             sheetCalcSettings = [:]
+            sheetProtections = [:]
             showFormulas = false
             rowCapHit = false
             columnCapHit = false
@@ -293,6 +314,11 @@ struct SpreadsheetViewerView: View {
                 sheetStructures[activeSheetIndex] = sheet.structure
                 sheetCalcSettings[activeSheetIndex] = sheet.calcSettings
                 sheetConditional[activeSheetIndex] = sheet.conditional
+                if let protection = sheet.protection {
+                    sheetProtections[activeSheetIndex] = protection
+                } else {
+                    sheetProtections.removeValue(forKey: activeSheetIndex)
+                }
                 let numericValues = sheet.rows.flatMap { row in
                     row.compactMap { XlsxConditionalCore.number($0) }
                 }
@@ -362,6 +388,27 @@ struct SpreadsheetViewerView: View {
             encodedData = data
         }
         if isXLSX {
+            // O-24：保护表任何脏改动都拒绝（零写、无 .bak），先于公式/备份检查。
+            for index in dirtySheets {
+                if sheetProtections[index]?.isEnabled == true {
+                    let message = String(localized: "This worksheet is protected — changes are read-only here.")
+                    flash(message)
+                    return ["ok": false, "saved": false, "code": "sheet-protected",
+                            "scope": "sheet", "error": "Error: sheet-protected", "message": message]
+                }
+            }
+            for index in dirtySheets {
+                if sheetProtections[index] == nil {
+                    let probe = SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: index,
+                                                           maxRows: 1, maxCols: 1)
+                    if probe?.isProtected == true {
+                        let message = String(localized: "This worksheet is protected — changes are read-only here.")
+                        flash(message)
+                        return ["ok": false, "saved": false, "code": "sheet-protected",
+                                "scope": "sheet", "error": "Error: sheet-protected", "message": message]
+                    }
+                }
+            }
             // 共享/数组公式首版只读：先给出具体格号，别让按格补丁写坏整组语义。
             for index in dirtySheets {
                 guard let rows = sheetBuffers[index]?.rows,
@@ -880,6 +927,7 @@ struct SpreadsheetViewerView: View {
                         .font(.system(size: 10.5, weight: .medium))
                 }
                 .buttonStyle(.plain)
+                .disabled(activeSheetProtected)
                 .help(String(localized: "Add or remove conditional formatting rules and write them into the .xlsx"))
                 Button {
                     showStructureSheet = true
@@ -889,6 +937,7 @@ struct SpreadsheetViewerView: View {
                         .font(.system(size: 10.5, weight: .medium))
                 }
                 .buttonStyle(.plain)
+                .disabled(activeSheetProtected)
                 .help(String(localized: "Merge cells, set column widths/row heights, freeze panes, or add a hyperlink"))
                 Menu {
                     Button(String(localized: "No sort")) { sortColumn = nil }
@@ -1449,7 +1498,7 @@ struct SpreadsheetViewerView: View {
         let value = buffer.rows.indices.contains(row) && buffer.rows[row].indices.contains(col)
             ? buffer.rows[row][col] : ""
         let isEditing = editingCell == .init(row: row, col: col)
-            && !cell.readOnly && !cell.coveredByMerge
+            && !cell.readOnly && !cell.coveredByMerge && !activeSheetProtected
         let formula = formulaAt(row: row, col: col)
         let link = hyperlink(row: row, col: col)
         let conditional = conditionalStyle(row: row, col: col, raw: value)
@@ -1637,6 +1686,11 @@ struct SpreadsheetViewerView: View {
 
     private func commitEditValue(row: Int, col: Int, value: String) {
         guard let current = buffer, row >= 0, col >= 0 else { return }
+        guard !activeSheetProtected else {
+            editingCell = nil
+            flash(String(localized: "This worksheet is protected — changes are read-only here."))
+            return
+        }
         if value.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("="),
            SpreadsheetXLSXWriter.formulaText(value) == nil {
             flash(String(localized: "Formula cannot be empty"))
@@ -1753,6 +1807,9 @@ struct SpreadsheetViewerView: View {
     /// 成功后重载显示；有未保存的单元格编辑时先要求保存，避免重载丢编辑。
     private func applyStructureEdit(_ edit: SpreadsheetStructureCore.Edit) -> String? {
         guard isXLSX else { return String(localized: "Structure editing needs an .xlsx file.") }
+        if activeSheetProtected {
+            return String(localized: "This worksheet is protected — changes are read-only here.")
+        }
         if hasUnsavedChanges || dirtySheets.contains(activeSheetIndex) {
             return String(localized: "Save or discard your cell edits first.")
         }
@@ -1786,6 +1843,9 @@ struct SpreadsheetViewerView: View {
                                             removing: [Int]) -> String? {
         guard isXLSX else {
             return String(localized: "Conditional formatting write-back needs an .xlsx file.")
+        }
+        if activeSheetProtected {
+            return String(localized: "This worksheet is protected — changes are read-only here.")
         }
         do {
             _ = try SpreadsheetXLSXWriter.patchConditional(

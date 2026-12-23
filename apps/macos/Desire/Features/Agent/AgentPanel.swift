@@ -326,14 +326,22 @@ struct AgentPanel: View {
                 AgentJobsChip(conversationID: store.conversationId)
                 AgentTaskPagesChip(sessionStore: store)
                 if store.fullAccess {
-                    Label("FULL ACCESS", systemImage: "bolt.shield.fill")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.orange.opacity(0.15)))
-                        .overlay(Capsule().stroke(Color.orange.opacity(0.5), lineWidth: 0.8))
-                        .help("All tools run without approval — including code execution. Toggle in the input bar.")
+                    // 原生 toolbar 会把 Label 压成纯图标；这里必须显式拼
+                    // HStack 才能保留文字。也不要在里面再画一层胶囊——
+                    // toolbar item 本身已有玻璃底，叠起来就是「胶囊里套胶囊」，
+                    // 图标态下还会把外框撑成竖长条（用户反馈的 toolbar 错位）。
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.shield.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("FULL ACCESS")
+                            .font(.system(size: 9, weight: .bold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 8)
+                    .fixedSize()
+                    .help("All tools run without approval — including code execution. Toggle in the input bar.")
+                    .accessibilityIdentifier("agent.fullAccess.badge")
                 }
             }
         }

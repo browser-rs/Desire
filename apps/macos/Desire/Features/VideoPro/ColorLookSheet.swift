@@ -12,6 +12,7 @@ struct ColorLookSheet: View {
     @State private var renamingID: UUID?
     @State private var errorText: String?
     @State private var packRequest: ColorLookPackRequest?
+    @State private var lookPackRequest: VideoLookLibraryPackRequest?
     @State private var packMessage: String?
 
     private var projectLooks: [TimelineCore.ColorLook] { store.project.colorLooks ?? [] }
@@ -39,6 +40,16 @@ struct ColorLookSheet: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityIdentifier("video.colorlook.pack.import")
+                } else {
+                    Button(String(localized: "Export Library Pack…")) { exportLibraryPack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(library.looks.isEmpty)
+                        .accessibilityIdentifier("video.colorlook.global.pack.export")
+                    Button(String(localized: "Import Library Pack…")) { chooseLibraryPack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("video.colorlook.global.pack.import")
                 }
             },
             content: {
@@ -181,6 +192,34 @@ struct ColorLookSheet: View {
                 errorText = nil
             }
         }
+        .sheet(item: $lookPackRequest) { request in
+            VideoLookLibraryPackSheet(packURL: request.url)
+        }
+    }
+
+    private func exportLibraryPack() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export")
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        switch VideoLookLibraryPackService.export(toParent: parent) {
+        case .success(let receipt):
+            packMessage = String(format: String(localized: "Exported %lld Look(s)."), Int64(receipt.lookCount))
+            errorText = nil
+        case .failure(let failure):
+            errorText = failure.code
+        }
+    }
+
+    private func chooseLibraryPack() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        lookPackRequest = VideoLookLibraryPackRequest(url: url)
     }
 
     private func lutSubtitle(_ look: TimelineCore.ColorLook) -> String {

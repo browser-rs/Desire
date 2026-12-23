@@ -31,6 +31,26 @@ final class VideoLookLibraryStore: ObservableObject {
 
     static func maxLutBytes() -> Int { 4_000_000 }
 
+    var lutDirectory: URL { managedLUTDirectory }
+    var snapshotForPack: [TimelineCore.ColorLook] { looks }
+
+    /// 配置迁移包应用/撤销（v0.9.51 V-23）：整库原子替换，沿用 persist 的
+    /// `.bak` + 临时写 + 读回；不触碰工程/时间线。
+    @discardableResult
+    func replaceAllForPackApply(_ next: [TimelineCore.ColorLook]) -> Result<Void, VideoLookLibraryCore.Failure> {
+        let sanitized: [TimelineCore.ColorLook]
+        if next.isEmpty {
+            sanitized = []
+        } else if let value = VideoLookLibraryCore.sanitized(next) {
+            sanitized = value
+        } else {
+            return .failure(.invalidInput)
+        }
+        guard persist(sanitized) else { return .failure(.writeFailed) }
+        looks = sanitized
+        return .success(())
+    }
+
     // MARK: - Persistence
 
     private func load() {

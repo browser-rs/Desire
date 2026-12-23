@@ -13,6 +13,7 @@ struct ImageBatchWatermarkSheet: View {
     @State private var isError = false
     @State private var packRequest: ImageWatermarkPresetPackRequest?
     @State private var undoAvailable = ImageWatermarkPresetPackService.undoAvailable
+    @State private var showOverrides = false
 
     var body: some View {
         DesireSheetScaffold(
@@ -23,6 +24,10 @@ struct ImageBatchWatermarkSheet: View {
             height: 620,
             scrollsContent: false,
             actions: {
+                Button(String(localized: "Per-image Overrides…")) { showOverrides = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("image.batchWatermark.overrides.open")
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -158,6 +163,9 @@ struct ImageBatchWatermarkSheet: View {
                 isError = false
                 undoAvailable = ImageWatermarkPresetPackService.undoAvailable
             }
+        }
+        .sheet(isPresented: $showOverrides) {
+            ImageBatchWatermarkOverridesSheet()
         }
     }
 

@@ -40,6 +40,9 @@ final class ImageBatchWatermarkStore: ObservableObject {
         case jobActive
         case invalidJob
         case writeFailed
+        case itemNotFound
+        case itemDone
+        case invalidOverride(String)
 
         var code: String {
             switch self {
@@ -52,6 +55,9 @@ final class ImageBatchWatermarkStore: ObservableObject {
             case .jobActive: return "job-active"
             case .invalidJob: return "invalid-job"
             case .writeFailed: return "manifest-write-failed"
+            case .itemNotFound: return "item-not-found"
+            case .itemDone: return "item-done"
+            case .invalidOverride: return "invalid-override"
             }
         }
 
@@ -66,6 +72,9 @@ final class ImageBatchWatermarkStore: ObservableObject {
             case .jobActive: return String(localized: "That batch watermark is still running.")
             case .invalidJob: return String(localized: "No batch watermark job with that id.")
             case .writeFailed: return String(localized: "Could not write the manifest.")
+            case .itemNotFound: return String(localized: "That item no longer exists in the manifest.")
+            case .itemDone: return String(localized: "Completed items cannot be changed.")
+            case .invalidOverride(let code): return ImageWatermarkValidation.message(for: code)
             }
         }
     }
@@ -244,17 +253,24 @@ final class ImageBatchWatermarkStore: ObservableObject {
                     progress: Double(offset) / Double(total))
                 current.items[index].attempts += 1
                 current.items[index].lastAttemptAt = Date()
-                let outcome = Self.processOne(source: srcURL, outDir: outDir, params: current.operation,
-                                              attempt: current.items[index].attempts)
-                if let rel = outcome.output {
-                    current.items[index].state = .done
-                    current.items[index].outputRelativePath = rel
-                    current.items[index].errorCode = nil
-                } else {
+                if ImageBatchWatermarkManifestCore.overrideValidationCode(for: current.items[index]) != nil {
                     current.items[index].state = .failed
-                    current.items[index].errorCode = outcome.error ?? "write-failed"
-                    if current.items[index].attempts >= ImageBatchWatermarkManifestCore.maxAttempts {
-                        current.items[index].errorCode = "attempt-limit"
+                    current.items[index].errorCode = "invalid-override"
+                } else {
+                    let effective = ImageBatchWatermarkManifestCore.effectiveParams(for: current.items[index],
+                                                                                    manifest: current)
+                    let outcome = Self.processOne(source: srcURL, outDir: outDir, params: effective,
+                                                  attempt: current.items[index].attempts)
+                    if let rel = outcome.output {
+                        current.items[index].state = .done
+                        current.items[index].outputRelativePath = rel
+                        current.items[index].errorCode = nil
+                    } else {
+                        current.items[index].state = .failed
+                        current.items[index].errorCode = outcome.error ?? "write-failed"
+                        if current.items[index].attempts >= ImageBatchWatermarkManifestCore.maxAttempts {
+                            current.items[index].errorCode = "attempt-limit"
+                        }
                     }
                 }
                 ImageBatchWatermarkManifestCore.updatedSummary(&current)
@@ -313,6 +329,102 @@ final class ImageBatchWatermarkStore: ObservableObject {
         while ImageBatchWatermarkHold.shared.isHeld(jobID) {
             if Task.isCancelled || cancelledJobs.contains(jobID) { break }
             try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// 逐图参数覆盖（v0.9.51 I-22）：仅作业非运行态可编辑；done 项只读。
+    private func editableManifestView(jobID: UUID) -> Result<ManifestView, Failure> {
+        guard let job = JobStore.shared.job(id: jobID),
+              job.source == "image-batch-watermark",
+              let artifact = job.artifactURL, !artifact.isEmpty else {
+            return .failure(.invalidJob)
+        }
+        guard !job.state.isActive, tasks[jobID] == nil else { return .failure(.jobActive) }
+        let outDir = URL(fileURLWithPath: artifact)
+        switch Self.loadManifest(outputDir: outDir) {
+        case .failure(let error): return .failure(error)
+        case .success(let manifest): return .success(ManifestView(manifest: manifest, outputDir: outDir))
+        }
+    }
+
+    private static func mapOverrideFailure(_ failure: ImageBatchWatermarkManifestCore.OverrideFailure)
+        -> Failure {
+        switch failure {
+        case .itemNotFound: return .itemNotFound
+        case .itemDone: return .itemDone
+        case .jobActive: return .jobActive
+        case .invalidOverride(let code): return .invalidOverride(code)
+        case .invalidParams(let code): return .invalidParams(code)
+        }
+    }
+
+    @discardableResult
+    func setOverride(jobID: UUID, itemID: UUID, params: ImageWatermarkParams?) -> Result<Void, Failure> {
+        let view: ManifestView
+        switch editableManifestView(jobID: jobID) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): view = value
+        }
+        var manifest = view.manifest
+        switch ImageBatchWatermarkManifestCore.setOverride(itemID: itemID, params: params, in: &manifest) {
+        case .failure(let error): return .failure(Self.mapOverrideFailure(error))
+        case .success:
+            guard Self.saveManifest(manifest, outputDir: view.outputDir) else {
+                return .failure(.writeFailed)
+            }
+            return .success(())
+        }
+    }
+
+    @discardableResult
+    func clearOverride(jobID: UUID, itemID: UUID) -> Result<Void, Failure> {
+        let view: ManifestView
+        switch editableManifestView(jobID: jobID) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): view = value
+        }
+        var manifest = view.manifest
+        switch ImageBatchWatermarkManifestCore.clearOverride(itemID: itemID, in: &manifest) {
+        case .failure(let error): return .failure(Self.mapOverrideFailure(error))
+        case .success:
+            guard Self.saveManifest(manifest, outputDir: view.outputDir) else {
+                return .failure(.writeFailed)
+            }
+            return .success(())
+        }
+    }
+
+    @discardableResult
+    func clearAllOverrides(jobID: UUID) -> Result<Int, Failure> {
+        let view: ManifestView
+        switch editableManifestView(jobID: jobID) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): view = value
+        }
+        var manifest = view.manifest
+        let count = ImageBatchWatermarkManifestCore.clearAllOverrides(in: &manifest)
+        guard count > 0 else { return .success(0) }
+        guard Self.saveManifest(manifest, outputDir: view.outputDir) else {
+            return .failure(.writeFailed)
+        }
+        return .success(count)
+    }
+
+    @discardableResult
+    func updateBaseOperation(jobID: UUID, params: ImageWatermarkParams) -> Result<Int, Failure> {
+        let view: ManifestView
+        switch editableManifestView(jobID: jobID) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): view = value
+        }
+        var manifest = view.manifest
+        switch ImageBatchWatermarkManifestCore.setBaseOperation(params, in: &manifest) {
+        case .failure(let error): return .failure(Self.mapOverrideFailure(error))
+        case .success(let affected):
+            guard Self.saveManifest(manifest, outputDir: view.outputDir) else {
+                return .failure(.writeFailed)
+            }
+            return .success(affected)
         }
     }
 

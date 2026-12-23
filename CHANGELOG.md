@@ -1,3 +1,29 @@
+## [Unreleased]
+### Added
+
+- **Web Apps 配置迁移包（B-24）**：新增 `.desirewebapps`（schema `desire-webapps-pack/1`）：导出仅包含名称/起始 URL/共享登录/顺序与 manifest 安全快照，明确排除 Cookie、站点数据、历史、启动器与图标；导入前预览 new/unchanged/conflict/invalid，冲突逐行 Skip/Replace，应用校验 planID/confirm/store 指纹并可一步撤销；`WebAppsPanel` 菜单与导入 Sheet、桥 `POST /webapps/pack/export|preview|apply|undo`。
+- **侧栏会话全文搜索与命中跳转（A-22）**：侧栏搜索现扫描标题、活消息与压缩归档，按会话分组显示命中片段/计数/归档徽标（每会话 3 条、250ms 防抖），点击命中自动切换会话、滚动到对应消息并打开查找框；新增只读桥 `GET /conversations/search/hits`，既有工具/搜索端点返回字段不变。
+- **Agent 任务页归属与显式交还/收尾（F-21）**：会话新增 Optional 任务页账本（记录 Agent 打开/使用的标签、归属、接管、保留与重观察状态）；任务页 chip/Sheet 支持显式接管/交还/收尾计划；交还后观察缓存与快照代际失效，旧 ref 走既有 `stale-ref` 并在下一次成功观察后清除；收尾只关闭 Agent 打开且未被用户接触/接管/保留/待重观察的页面，用户页永不自动关闭，窗口最后一张标签不关闭；Peek present/resolve 与 `SurfaceLock` 联动；桥新增 `/agent/task-pages*` 5 端点，不新增工具名/同步域。
+- **定时任务/工作流 DST 风险报告（W-23）**：新增 `ScheduleDSTCore/Service` 与只读 `GET /agent/tasks/dst-report`，分类报告未来窗口内 `gap-shifted`/`ambiguous-first`/`ambiguous-second`（及 no-DST/interval-unaffected/非法时区回退）；任务页 toolbar/header 新增 `DST Report…` Sheet 与「仅显示风险」筛选，不改调度语义/任务配置。
+- **VideoPro 全局 Look 库导入/导出包（V-23）**：新增 `desire-video-look-library-pack/1` 目录包（manifest/looks/LUT 资产 SHA-256），预览 new/identical/conflict/invalid 与容量门禁，冲突支持 Skip/Rename/Replace（Replace 需 `confirmReplace`），应用前校验包/库指纹、先装 LUT 再原子写库（失败回滚并清理新增 LUT），支持一步 undo；`ColorLookSheet` Global 范围新增导出/导入库包按钮与预览 Sheet；桥新增 `/video/look-library/pack/*` 4 端点，工程 Look 包不变。
+- **ImagePro 批量水印逐图参数覆盖（I-22）**：manifest schema 升为 `image-batch-watermark/2` 并兼容读取 v1，`Item` 新增 Optional `override`；有效参数按 `override ?? operation` 生效，运行/补跑逐项应用，非法 override 项失败 `invalid-override` 零输出；非运行态可编辑/清除覆盖（done 项拒绝、运行中 `job-active`），`updateBaseOperation` 不影响已有覆盖；新增 `ImageBatchWatermarkOverridesSheet`、桥 `override`/`override/clear`/`base-operation` 及 manifest `effectiveSource/effectiveParams`。
+- **XLSX 工作表/工作簿保护识别与只读降级（O-24）**：新增 `XLSXSheetProtectionCore` 解析 `<sheetProtection sheet="1">` 与 `<workbookProtection lockStructure="1">`；Viewer 对保护表显示只读锁条、禁用编辑/结构/条件格式按钮，保存/结构编辑/条件格式写回/Agent `editDocument`/桥 `sheet-op`/conditional 全链路 fail-closed 返回 `sheet-protected` 零写且不建 `.bak`；`GET /spreadsheet/sheets` 新增 `protected/structureProtected`；写回保留原保护 XML，不校验/不解除密码。
+- **运营日历 ICS 导入对照与只读外部层（P-23）**：新增 RFC 5545 子集解析（折行/TZID/UTC/floating/VALUE=DATE/DURATION；RRULE 等不展开计入跳过）与对照报告（matched/conflict 三类/new/invalid），预览零写；可将合法事件存为独立只读外部层（`Promotion/calendar-external.json`，`.bak`+回退+清除），日历以只读外部徽标/来源名/显示开关叠加，不修改本地草稿/已发帖/战役/Runbook；桥新增 ICS 导入 preview/apply 与外部层读/清 4 端点。
+- **API 调试工作台重做**：`desire://apidebug` 升级为原生多标签工作台，支持工作区草稿跨重启、⇧⌘K Quick Open、cURL 复制/导入菜单、标签右键复制/关闭其他、可折叠 JSON 预览树。
+- **Web Apps 整理与悬浮球体验**：支持悬浮球 Web Apps 网格拖拽排序（`manualOrder` 持久化）、应用名称/URL 编辑（换源清 manifest 缓存/图标并保留 id 与手动次序）、列表原生滑动编辑/删除；hover 仅包图标不包标题。
+- **地址栏、视频播放器与 Agent 窗口体验**：地址栏对 `desire://` 内部协议做独立高亮；视频播放器新增播放中自动隐藏的悬浮控制条与触控板捏合缩放窗口；Agent 窗口改用原生 `NavigationSplitView` 与标准原生 toolbar（聊天与每个目的地页各自唯一 toolbar）、可折叠工作区导航、单单位相对时间、快捷操作+上下文包单行横滑、侧栏原生 swipe actions 与圆角灰选中、大纲刻度正确悬停映射与高斯波浪凸起；能力页复用会话库/异步用量并懒加载提速。
+
+
+
+
+
+
+
+
+
+
+
+
 ## [v0.9.50] - 2026-12-22
 ### Added
 

@@ -235798,6 +235798,182 @@
           }
         }
       }
+    },
+    "Finish task pages safely and search every message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish task pages safely and search every message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全收尾任务页面并搜索每条消息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全收尾任務頁面並搜尋每則訊息"
+          }
+        }
+      }
+    },
+    "Agent task pages show who owns each tab, hand control back explicitly, and close only untouched pages opened by the agent at finish — user tabs are never closed. Sidebar search now finds hits inside live and archived messages and jumps straight to them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent task pages show who owns each tab, hand control back explicitly, and close only untouched pages opened by the agent at finish — user tabs are never closed. Sidebar search now finds hits inside live and archived messages and jumps straight to them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务页面显示每个标签的归属，支持显式交还控制权，收尾时只关闭由智能体打开且未被你接触的页面 — 用户标签永远不会被关闭。侧栏搜索现在能命中活消息与归档消息中的内容并直接跳转。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務頁面顯示每個分頁的歸屬，支援明確交還控制權，收尾時只關閉由智慧體開啟且未被你接觸的頁面 — 使用者分頁永遠不會被關閉。側欄搜尋現在能命中現行訊息與封存訊息中的內容並直接跳轉。"
+          }
+        }
+      }
+    },
+    "Read protected spreadsheets and carry configuration safely": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read protected spreadsheets and carry configuration safely"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全读取受保护的表格并迁移配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全讀取受保護的試算表並遷移設定"
+          }
+        }
+      }
+    },
+    "Protected XLSX sheets open read-only and every write path is blocked without touching the file. Web Apps configuration and global Color Look libraries export and import as portable packs with conflict previews and one-step undo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected XLSX sheets open read-only and every write path is blocked without touching the file. Web Apps configuration and global Color Look libraries export and import as portable packs with conflict previews and one-step undo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保护的 XLSX 工作表以只读方式打开，所有写入路径都会被阻止且不改动文件。Web Apps 配置与全局调色 Look 库支持导出/导入为可迁移包，带冲突预览与一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保護的 XLSX 工作表以唯讀方式開啟，所有寫入路徑都會被封鎖且不改動檔案。Web Apps 設定與全域調色 Look 庫支援匯出/匯入為可攜式套件，附衝突預覽與一步復原。"
+          }
+        }
+      }
+    },
+    "Preview DST risks and import external calendars": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview DST risks and import external calendars"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览夏令时风险并导入外部日历"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽日光節約時間風險並匯入外部行事曆"
+          }
+        }
+      }
+    },
+    "Scheduled tasks preview daylight-saving gaps and overlaps without changing schedules. Operations calendars compare imported .ics events and show them as a read-only external layer, while batch watermarks gain per-image overrides.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled tasks preview daylight-saving gaps and overlaps without changing schedules. Operations calendars compare imported .ics events and show them as a read-only external layer, while batch watermarks gain per-image overrides."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时任务可预览夏令时缺口与重叠而不改动排程。运营日历可对照导入的 .ics 事件并以只读外部层显示，批量水印新增逐图参数覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程任務可預覽日光節約時間缺口與重疊而不改動排程。營運行事曆可對照匯入的 .ics 事件並以唯讀外部層顯示，批次浮水印新增逐圖參數覆寫。"
+          }
+        }
+      }
+    },
+    "A native Agent workspace and faster API debugging": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A native Agent workspace and faster API debugging"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 Agent 工作台与更快的 API 调试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 Agent 工作台與更快的 API 偵錯"
+          }
+        }
+      }
+    },
+    "The Agent window uses native navigation, toolbars, swipe actions and a wave outline rail with a performance boost on Capabilities. API Debug adds tabs, workspace drafts, Quick Open, cURL import and collapsible JSON previews.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Agent window uses native navigation, toolbars, swipe actions and a wave outline rail with a performance boost on Capabilities. API Debug adds tabs, workspace drafts, Quick Open, cURL import and collapsible JSON previews."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 窗口采用原生导航、工具栏、滑动操作与波浪大纲刻度，能力页性能提升。API 调试新增多标签、工作区草稿、快速打开、cURL 导入与可折叠 JSON 预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 視窗採用原生導覽、工具列、滑動操作與波浪大綱刻度，能力頁效能提升。API 偵錯新增多分頁、工作區草稿、快速開啟、cURL 匯入與可摺疊 JSON 預覽。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

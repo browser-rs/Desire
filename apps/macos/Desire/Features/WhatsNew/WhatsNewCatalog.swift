@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.51", highlights: [
+            .init(icon: "rectangle.stack",
+                  title: String(localized: "Finish task pages safely and search every message"),
+                  detail: String(localized: "Agent task pages show who owns each tab, hand control back explicitly, and close only untouched pages opened by the agent at finish — user tabs are never closed. Sidebar search now finds hits inside live and archived messages and jumps straight to them.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Read protected spreadsheets and carry configuration safely"),
+                  detail: String(localized: "Protected XLSX sheets open read-only and every write path is blocked without touching the file. Web Apps configuration and global Color Look libraries export and import as portable packs with conflict previews and one-step undo.")),
+            .init(icon: "clock.badge.exclamationmark",
+                  title: String(localized: "Preview DST risks and import external calendars"),
+                  detail: String(localized: "Scheduled tasks preview daylight-saving gaps and overlaps without changing schedules. Operations calendars compare imported .ics events and show them as a read-only external layer, while batch watermarks gain per-image overrides.")),
+            .init(icon: "sparkles",
+                  title: String(localized: "A native Agent workspace and faster API debugging"),
+                  detail: String(localized: "The Agent window uses native navigation, toolbars, swipe actions and a wave outline rail with a performance boost on Capabilities. API Debug adds tabs, workspace drafts, Quick Open, cURL import and collapsible JSON previews.")),
+        ]),
         .init(version: "0.9.50", highlights: [
             .init(icon: "checkmark.shield",
                   title: String(localized: "Review agent changes and page references safely"),

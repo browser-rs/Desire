@@ -141,6 +141,8 @@ nonisolated struct Conversation: Identifiable, Codable {
     var compactedUsage: UsageLedger? = nil
     /// fork 来源谱系（v0.9.46 A-18）：Optional；旧会话文件缺键 = nil。
     var forkOrigin: ForkOrigin? = nil
+    /// 任务页归属账本（v0.9.51 F-21）：Optional；旧会话文件缺键 = nil。
+    var taskPageLedger: TaskPageLedgerCore.Ledger? = nil
 }
 
 nonisolated extension Conversation {
@@ -149,7 +151,7 @@ nonisolated extension Conversation {
         case planSteps, turnActive, directive, budgetStopLevel, pendingApproval
         case queuedMessages, profileID, contextPackIDs, modelProfileID, planMode
         case workingDirectory, answerVariants, lastCompaction, compactedUsage
-        case forkOrigin, inputDraft, queuedDraftRecords
+        case forkOrigin, inputDraft, queuedDraftRecords, taskPageLedger
     }
 
     /// 手写 Codable：新增持久字段全部 Optional + decodeIfPresent（旧会话文件
@@ -179,6 +181,7 @@ nonisolated extension Conversation {
         lastCompaction = try c.decodeIfPresent(CompactionRecord.self, forKey: .lastCompaction)
         compactedUsage = try c.decodeIfPresent(UsageLedger.self, forKey: .compactedUsage)
         forkOrigin = try c.decodeIfPresent(ForkOrigin.self, forKey: .forkOrigin)
+        taskPageLedger = try? c.decodeIfPresent(TaskPageLedgerCore.Ledger.self, forKey: .taskPageLedger)
         inputDraft = try? c.decodeIfPresent(AgentInputDraft.self, forKey: .inputDraft)
         queuedDraftRecords = try? c.decodeIfPresent([AgentQueuedDraft].self, forKey: .queuedDraftRecords)
     }
@@ -208,6 +211,7 @@ nonisolated extension Conversation {
         try c.encodeIfPresent(lastCompaction, forKey: .lastCompaction)
         try c.encodeIfPresent(compactedUsage, forKey: .compactedUsage)
         try c.encodeIfPresent(forkOrigin, forKey: .forkOrigin)
+        try c.encodeIfPresent(taskPageLedger, forKey: .taskPageLedger)
         try c.encodeIfPresent(inputDraft, forKey: .inputDraft)
         try c.encodeIfPresent(queuedDraftRecords, forKey: .queuedDraftRecords)
     }

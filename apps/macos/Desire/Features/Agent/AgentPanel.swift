@@ -324,6 +324,7 @@ struct AgentPanel: View {
             HStack(spacing: 8) {
                 CrossWindowSessionsIndicator(currentStore: store)
                 AgentJobsChip(conversationID: store.conversationId)
+                AgentTaskPagesChip(sessionStore: store)
                 if store.fullAccess {
                     Label("FULL ACCESS", systemImage: "bolt.shield.fill")
                         .font(.system(size: 9, weight: .bold))

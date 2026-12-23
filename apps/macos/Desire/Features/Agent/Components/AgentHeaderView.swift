@@ -66,6 +66,7 @@ struct AgentHeaderView: View {
 
             // 后台任务 chip（v0.8.59 自输入框上方移来）：运行中任务常驻可见。
             AgentJobsChip(conversationID: store.conversationId)
+            AgentTaskPagesChip(sessionStore: store)
 
             if store.fullAccess {
                 fullAccessBadge

@@ -204,10 +204,20 @@ extension BrowserToolProvider {
         // 平移/画布拖拽也不动 DOM）。
         let usesPixelVerify = Self.pixelVerifyTools.contains(call.function.name)
         let visualPre = usesPixelVerify ? await Self.grayThumbnail(in: webView) : nil
+        // F-21 任务页账本：执行前记录标签集合/目标页，执行成功后按新增/关闭/导航记账。
+        let ledgerManager = surface?.tabManager
+        let preTabIDs = Set((ledgerManager?.tabs ?? []).map(\.id))
+        let ledgerTargetTabID = ledgerManager?.tabs.first(where: { $0.browser.webView === webView })?.id
+            ?? ledgerManager?.selectedTab?.id
         // 超时分级 + 结果预算（v0.8.51 批 3）：默认 120s 兜底，长任务工具不套；
         // 超限结果显式截断（见 BrowserToolProvider+ResultPolicy）。
         var result = await Self.withToolTimeout(call.function.name) { [self] in
             await self.executeBody(call, in: webView)
+        }
+        if !result.hasPrefix("Error:") {
+            TaskPageLedgerService.shared.recordToolOutcome(
+                session: ownerSession, manager: ledgerManager, toolName: call.function.name,
+                preTabIDs: preTabIDs, targetTabID: ledgerTargetTabID, result: result)
         }
         // 观测缓存（v0.8.25）：副作用动作可能重排 DOM，缓存整体作废。
         if needsVerify { PageObservationCache.shared.invalidate(webView: webView) }
@@ -272,8 +282,17 @@ extension BrowserToolProvider {
                 lockedManager.tabs.indices.contains($0) ? lockedManager.tabs[$0] : nil
             } ?? lockedManager.selectedTab
             if let targetTab, let reason = SurfaceLock.shared.reason(for: targetTab) {
+                if reason == "user takeover" {
+                    return Self.fail("page-taken-over — this page is being used by the user; ask them to hand it back or use another tab")
+                }
                 return Self.fail("this page is being used by the user (peek: \(reason)); try another tab or wait")
             }
+        }
+        // F-21：账本里的显式接管（非 Peek 的 user takeover）同样让 Agent 让路。
+        if let ledgerError = TaskPageLedgerService.shared.blockedToolError(
+            session: ownerSession, manager: surface.tabManager, args: args,
+            toolName: call.function.name) {
+            return ledgerError
         }
         // ARCH-2：按域拆分——先「页面/数据」域，再「DOM/系统」域，最后本文件
         // 的 Utilities 尾段（wait/waitForElement/executeJS/fillLogin 等）。

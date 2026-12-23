@@ -118,6 +118,7 @@ final class PeekCenter: ObservableObject {
             targetTab = manager.selectedTab
             if let tab = targetTab {
                 SurfaceLock.shared.lock(tab: tab, reason: request.reason)
+                TaskPageLedgerService.shared.notePeekTakeover(tab: tab)
                 tab.browser.webView.evaluateJavaScript(Self.replayJS, completionHandler: nil)
             } else {
                 SurfaceLock.shared.lock(manager, reason: request.reason)
@@ -172,6 +173,8 @@ final class PeekCenter: ObservableObject {
         let replayTab = targetTab
         if let tab = targetTab {
             SurfaceLock.shared.unlock(tab: tab)
+            PageSnapshotLedger.shared.invalidate(webView: tab.browser.webView, cause: "handback")
+            TaskPageLedgerService.shared.notePeekHandback(tab: tab)
         }
         if let manager { SurfaceLock.shared.unlock(manager) }
         targetTab = nil

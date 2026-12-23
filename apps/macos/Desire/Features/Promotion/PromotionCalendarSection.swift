@@ -11,7 +11,12 @@ struct PromotionCalendarSection: View {
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: Date())
     @State private var showConflicts = false
     @State private var showICSExport = false
+    @State private var showICSImport = false
     @State private var showReminder = false
+    @State private var externalLayer: PromotionCalendarICSImportCore.ExternalLayer?
+    @State private var showExternalLayer = AppPrefs.defaults.object(
+        forKey: "promotion.calendar.showExternalLayer") == nil
+        || AppPrefs.defaults.bool(forKey: "promotion.calendar.showExternalLayer")
 
     private var calendar: Calendar { Calendar.current }
     private var conflictWarnings: Int {
@@ -42,9 +47,17 @@ struct PromotionCalendarSection: View {
         .sheet(isPresented: $showICSExport) {
             PromotionCalendarICSExportSheet()
         }
+        .sheet(isPresented: $showICSImport) {
+            PromotionCalendarICSImportSheet(onChanged: { reloadExternalLayer() })
+        }
         .sheet(isPresented: $showReminder) {
             PromotionReminderSheet()
         }
+        .onAppear { reloadExternalLayer() }
+    }
+
+    private func reloadExternalLayer() {
+        externalLayer = PromotionCalendarICSImportService.externalLayer()
     }
 
     private var header: some View {
@@ -93,6 +106,16 @@ struct PromotionCalendarSection: View {
             .foregroundStyle(.secondary)
             .help(String(localized: "Export this calendar as .ics"))
             .accessibilityIdentifier("promotion.calendar.ics.open")
+            Button {
+                showICSImport = true
+            } label: {
+                Label(String(localized: "Import ICS"), systemImage: "calendar.badge.clock")
+                    .font(.system(size: 9.5, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Compare an external .ics calendar (read-only)"))
+            .accessibilityIdentifier("promotion.calendar.ics.import")
             Spacer()
             Button {
                 month = calendar.date(byAdding: .month, value: -1, to: month) ?? month
@@ -247,6 +270,9 @@ struct PromotionCalendarSection: View {
     @ViewBuilder
     private var dayDetail: some View {
         let dayEntries = entries.filter { calendar.isDate($0.date, inSameDayAs: selectedDay) }
+        let externalForDay = showExternalLayer
+            ? (externalLayer?.events ?? []).filter { calendar.isDate($0.start, inSameDayAs: selectedDay) }
+            : []
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(Self.dayTitle(selectedDay))
@@ -255,8 +281,22 @@ struct PromotionCalendarSection: View {
                     .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(.tertiary)
                 Spacer()
+                if let layer = externalLayer {
+                    Button {
+                        showExternalLayer.toggle()
+                        AppPrefs.defaults.set(showExternalLayer, forKey: "promotion.calendar.showExternalLayer")
+                    } label: {
+                        Label(showExternalLayer ? String(localized: "External on") : String(localized: "External off"),
+                              systemImage: "link")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(layer.sourceName)
+                    .accessibilityIdentifier("promotion.calendar.external.toggle")
+                }
             }
-            if dayEntries.isEmpty {
+            if dayEntries.isEmpty && externalForDay.isEmpty {
                 Text(String(localized: "Nothing scheduled."))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
@@ -264,8 +304,42 @@ struct PromotionCalendarSection: View {
                 ForEach(dayEntries) { entry in
                     dayRow(entry)
                 }
+                ForEach(Array(externalForDay.prefix(6).enumerated()), id: \.offset) { _, event in
+                    externalDayRow(event)
+                }
             }
         }
+    }
+
+    private func externalDayRow(_ event: PromotionCalendarICSImportCore.ExternalEvent) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "link")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 12)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(event.summary.isEmpty ? String(localized: "Untitled") : event.summary)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(String(localized: "External"))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4).padding(.vertical, 0.5)
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
+                        .accessibilityIdentifier("promotion.calendar.external.badge")
+                    if let source = externalLayer?.sourceName {
+                        Text(source)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 2)
+        }
+        .accessibilityIdentifier("promotion.calendar.external.row")
     }
 
     private func dayRow(_ entry: PromotionCalendar.Entry) -> some View {

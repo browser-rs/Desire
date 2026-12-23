@@ -34,7 +34,6 @@ struct AgentWindowRoot: View {
 
     @State private var isSidebarExpanded = AppPrefs.defaults.bool(forKey: AgentWindowRoot.sidebarKey)
     @State private var destination: AgentWindowDestination = .chat
-    @ObservedObject private var roster = AgentRosterStore.shared
 
     /// `bool(forKey:)` 对不存在的键返回 false = 默认折叠。
     static let sidebarKey = "agent.window.sidebarExpanded"
@@ -92,65 +91,36 @@ struct AgentWindowRoot: View {
         } else {
             destinationPage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar { destinationToolbarContent }
-                .navigationTitle(AgentNativeToolbarText.title(store: store, roster: roster))
-                .navigationSubtitle(AgentNativeToolbarText.subtitle(store: store))
+                .environment(\.hidesAgentPageHeader, true)
+                .navigationTitle(destinationNativeTitle)
+                .toolbar {
+                    SwiftUI.ToolbarItem(placement: .navigation) {
+                        Button {
+                            switchDestination(.chat)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                        }
+                        .help("Back")
+                    }
+                }
         }
     }
 
-    /// 目的地页同样挂一套原生 toolbar：顶栏不会因为切到记忆/能力等页面而
-    /// 变成空白标题带，侧栏切换时动作与标题保持一致。
-    @ToolbarContentBuilder
-    private var destinationToolbarContent: some ToolbarContent {
-        SwiftUI.ToolbarItem(placement: .automatic) {
-            Menu {
-                AgentPersonaMenuContent(
-                    store: store,
-                    preference: store.preference,
-                    roster: roster
-                )
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                    Text(AgentNativeToolbarText.title(store: store, roster: roster))
-                        .lineLimit(1)
-                }
-            }
-            .help(String(localized: "Switch persona for this window"))
-        }
-        SwiftUI.ToolbarItem(placement: .automatic) {
-            Text(AgentNativeToolbarText.subtitle(store: store))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            if let onToggleWhiteboard {
-                Button(action: onToggleWhiteboard) {
-                    Label("Whiteboard", systemImage: "paintpalette")
-                }
-                .help("Whiteboard")
-            }
-            if let onToggleBall {
-                Button(action: onToggleBall) {
-                    Label("Floating Ball", systemImage: "circle.circle")
-                }
-                .help("Toggle Agent Ball")
-            }
-            Button {
-                switchDestination(.chat)
-                store.clear()
-            } label: {
-                Label("New chat", systemImage: "plus.bubble")
-            }
-            .help("New chat")
-            Button {
-                store.clear()
-            } label: {
-                Label("Clear conversation", systemImage: "trash")
-            }
-            .disabled(store.messages.isEmpty)
-            .help("Clear conversation")
+    /// 每个目的地页把自己的原 header 改造成原生 toolbar（标题由这里给，
+    /// 动作/计数由各页自己的 .toolbar 提供）；聊天页用 AgentPanel 的 toolbar。
+    private var destinationNativeTitle: String {
+        switch destination {
+        case .chat: return "Agent"
+        case .inbox: return String(localized: "Inbox")
+        case .tasks: return String(localized: "Tasks")
+        case .skills: return String(localized: "Skills")
+        case .memory: return String(localized: "Memory")
+        case .stats: return String(localized: "Usage")
+        case .trace: return String(localized: "Trace")
+        case .capabilities: return String(localized: "Agent Capabilities")
+        case .doctor: return String(localized: "Doctor")
+        case .promotion: return String(localized: "Operations")
+        case .excerpts: return String(localized: "Excerpts")
         }
     }
 

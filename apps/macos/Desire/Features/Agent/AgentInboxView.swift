@@ -8,6 +8,7 @@ import SwiftUI
 struct AgentInboxView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     @ObservedObject var conversationStore: ConversationStore
     @ObservedObject private var scheduler = AgentScheduler.shared
     @ObservedObject private var watchStore = PageWatchStore.shared
@@ -75,7 +76,7 @@ struct AgentInboxView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             if presentKinds.count > 1 || !hiddenKinds.isEmpty {
                 kindFilterBar
                 Divider().opacity(0.4)
@@ -126,6 +127,55 @@ struct AgentInboxView: View {
         .onChange(of: totalItems) { _, _ in
             guard groupedByTopic else { return }
             Task { await computeTopicSections() }
+        }
+        .toolbar {
+            if hidesPageHeader {
+                SwiftUI.ToolbarItem(placement: .automatic) {
+                    if let note = retryNote ?? flushNote {
+                        Text(note)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(appAccent)
+                    } else if totalItems > 0 {
+                        Text("\(totalItems) item(s)")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        showNotificationHistory = true
+                    } label: {
+                        Label("Notification History", systemImage: "bell.badge")
+                    }
+                    .help(String(localized: "Notification History"))
+                    .accessibilityIdentifier("inbox.notificationHistory")
+                    if dismissals.hiddenCount > 0, !isSelecting {
+                        Button {
+                            dismissals.restore()
+                        } label: {
+                            Label(String(localized: "Restore") + " \(dismissals.hiddenCount)",
+                                  systemImage: "arrow.uturn.backward")
+                        }
+                        .help("Restore all ignored / snoozed items")
+                    }
+                    if totalItems >= 4, !isSelecting {
+                        Button {
+                            groupedByTopic.toggle()
+                        } label: {
+                            Label(groupedByTopic
+                                  ? String(localized: "Group by type")
+                                  : String(localized: "Group by topic"),
+                                  systemImage: groupedByTopic ? "text.alignleft" : "sparkles")
+                        }
+                    }
+                    if totalItems > 0 {
+                        Button(isSelecting ? String(localized: "Done") : String(localized: "Select")) {
+                            isSelecting.toggle()
+                            if !isSelecting { selectedIDs.removeAll() }
+                        }
+                    }
+                }
+            }
         }
     }
 

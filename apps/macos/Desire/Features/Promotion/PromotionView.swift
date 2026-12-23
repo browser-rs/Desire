@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 struct PromotionView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     @ObservedObject private var store = PromotionStore.shared
     var onBack: () -> Void
     /// 点按「让智能体干活」的出口（Agent 窗口传入 store.sendMessage；
@@ -63,7 +64,7 @@ struct PromotionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     goalsSection
@@ -154,6 +155,73 @@ struct PromotionView: View {
         }
         .onAppear {
             if mentionQuery == "Desire" { mentionQuery = store.mentionQuery }
+        }
+        .toolbar {
+            if hidesPageHeader {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        showMetricsImport = true
+                    } label: {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    .help(String(localized: "Import platform metrics (CSV/TSV)"))
+                    Button {
+                        runOperationsLoop()
+                    } label: {
+                        Image(systemName: loopRunning ? "gearshape.2" : "play.circle")
+                    }
+                    .help(loopRunning ? String(localized: "Loop running…") : String(localized: "Run operations loop now"))
+                    .accessibilityIdentifier("ops.loop.run")
+                    Button {
+                        copyReport()
+                    } label: {
+                        Image(systemName: reportCopied ? "checkmark.circle" : "doc.text")
+                    }
+                    .help(String(localized: "Copy weekly report"))
+                    Button {
+                        showReportArchive = true
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                    }
+                    .help(String(localized: "Weekly reports (freeze & export)…"))
+                    .accessibilityIdentifier("promotion.reports.open")
+                    Button {
+                        businessPackMode = .export
+                        showBusinessPack = true
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .help(String(localized: "Export Operations Data…"))
+                    .accessibilityIdentifier("ops.businessPack.export")
+                    Button {
+                        businessPackMode = .importData
+                        showBusinessPack = true
+                    } label: {
+                        Image(systemName: "tray.and.arrow.down")
+                    }
+                    .help(String(localized: "Import Operations Data…"))
+                    .accessibilityIdentifier("ops.businessPack.import")
+                    Menu {
+                        Button(String(localized: "Word (.docx)")) { exportReport("docx") }
+                        Button(String(localized: "RTF (.rtf)")) { exportReport("rtf") }
+                    } label: {
+                        Image(systemName: "arrow.up.doc")
+                    }
+                    .help(String(localized: "Export weekly report as a document"))
+                    Button {
+                        isCreatingCampaign = true
+                    } label: {
+                        Image(systemName: "megaphone.fill")
+                    }
+                    .help(String(localized: "New Campaign"))
+                    Button {
+                        isCreatingGoal = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .help(String(localized: "New Goal"))
+                }
+            }
         }
     }
 

@@ -33,7 +33,6 @@ struct AgentWindowSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            sidebarHeader
             workspaceSection
             Divider().opacity(0.6)
             conversationsHeader
@@ -47,21 +46,6 @@ struct AgentWindowSidebar: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-    }
-
-    // MARK: - Header
-
-    private var sidebarHeader: some View {
-        HStack(spacing: 6) {
-            Text("Agent")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.primary)
-            Spacer(minLength: 4)
-            HoverIcon(systemName: "plus.bubble", action: onNewChat, help: "New chat")
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
     }
 
     private var workspaceSection: some View {
@@ -93,7 +77,7 @@ struct AgentWindowSidebar: View {
             .padding(.trailing, 4)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 2)
+        .padding(.top, 6)
         .padding(.bottom, 4)
         .onChange(of: workspaceExpanded) { _, expanded in
             AppPrefs.defaults.set(expanded, forKey: "agent.window.workspaceExpanded")

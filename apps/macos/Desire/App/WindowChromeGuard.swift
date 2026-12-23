@@ -10,6 +10,10 @@ struct WindowChromeGuard: NSViewRepresentable {
     /// command broadcasts to the KEY window only.
     var onWindow: ((NSWindow) -> Void)? = nil
     var onBecomeKey: (() -> Void)? = nil
+    /// Agent 工作台模式复用标准窗口 chrome（与设置页一致）：显示原生
+    /// toolbar 标题/侧栏开关，不再把 titlebar 透明化并把 title 清空。
+    /// 浏览器模式保持原隐藏标题栏（自绘标签栏/工具栏贴顶）。
+    var standardChrome: Bool = false
 
     func makeNSView(context: Context) -> NSView {
         // **不能用"async 后查一次 view.window"**——慢盘/慢窗口服务器（CI
@@ -18,6 +22,7 @@ struct WindowChromeGuard: NSViewRepresentable {
         // 发版 CI 三连红才现形）。改为 viewDidMoveToWindow 生命周期驱动，
         // 视图何时进窗口就何时触发。
         let probe = AttachProbe()
+        context.coordinator.standardChrome = standardChrome
         probe.onWindow = { window in
             onWindow?(window)
             context.coordinator.protect(window: window, onBecomeKey: onBecomeKey)
@@ -25,7 +30,9 @@ struct WindowChromeGuard: NSViewRepresentable {
         return probe
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.setStandardChrome(standardChrome)
+    }
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
         coordinator.teardown()
@@ -52,12 +59,19 @@ struct WindowChromeGuard: NSViewRepresentable {
         private var observations: [NSKeyValueObservation] = []
         private var keyObserver: NSObjectProtocol?
         private weak var protectedWindow: NSWindow?
+        var standardChrome = false
         /// True while a fullscreen enter/exit ANIMATION is running. macOS
         /// intentionally strips .fullSizeContentView mid-transition; our
         /// styleMask observer must NOT put it back during that window or
         /// the layout jumps mid-animation (visible tearing).
         private var inFullscreenTransition = false
         private var fullscreenObservers: [NSObjectProtocol] = []
+
+        func setStandardChrome(_ standard: Bool) {
+            guard standardChrome != standard else { return }
+            standardChrome = standard
+            if let window = protectedWindow { applyChrome(window) }
+        }
 
         func protect(window: NSWindow, onBecomeKey: (() -> Void)?) {
             protectedWindow = window
@@ -174,6 +188,17 @@ struct WindowChromeGuard: NSViewRepresentable {
             }
             if !window.styleMask.contains(.fullSizeContentView) {
                 window.styleMask.insert(.fullSizeContentView)
+            }
+            if standardChrome {
+                // 与设置页一致：标准原生 toolbar/titlebar（标题由
+                // NavigationSplitView 的 navigationTitle 写入并显示）。
+                if window.titleVisibility != .visible {
+                    window.titleVisibility = .visible
+                }
+                if window.title.isEmpty {
+                    window.title = "Agent"
+                }
+                return
             }
             if window.titleVisibility != .hidden {
                 window.titleVisibility = .hidden

@@ -7,6 +7,7 @@ import SwiftUI
 struct AgentDoctorView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     var onBack: () -> Void
 
     @State private var report: AgentDoctor.Report?
@@ -14,7 +15,7 @@ struct AgentDoctorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             if let report {
                 ScrollView {
                     VStack(spacing: 8) {
@@ -38,6 +39,24 @@ struct AgentDoctorView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            if hidesPageHeader {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if let report {
+                        Text("\(report.passed)/\(report.checks.count)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(report.ok ? .green : .orange)
+                    }
+                    Button {
+                        Task { await run() }
+                    } label: {
+                        Label("Recheck", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(isRunning)
+                    .help("Recheck")
+                }
+            }
+        }
         .task {
             await run()
         }

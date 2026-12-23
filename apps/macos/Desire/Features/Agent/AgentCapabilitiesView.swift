@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 struct AgentCapabilitiesView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader: Bool
     /// 复用宿主已加载的会话库：旧实现每次进入能力页都 `ConversationStore()`
     /// 同步重读/解码磁盘上全部会话，切页主线程卡数秒（2026-12-23 实测 400 会话 4.6s）。
     let conversationStore: ConversationStore
@@ -85,7 +86,7 @@ struct AgentCapabilitiesView: View {
         let groups = filteredGroups(disabled: disabled)
         let rows = toolListRows(groups)
         VStack(spacing: 0) {
-            header(disabledCount: disabled.count)
+            if !hidesPageHeader { header(disabledCount: disabled.count) }
             searchField
             ScrollViewReader { proxy in
                 ScrollView {
@@ -134,6 +135,25 @@ struct AgentCapabilitiesView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            if hidesPageHeader {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if disabled.count > 0 {
+                        Button {
+                            showDisabledOnly.toggle()
+                        } label: {
+                            Label(String(localized: "Disabled \(disabled.count)"),
+                                  systemImage: "line.3.horizontal.decrease.circle")
+                        }
+                        .help(String(localized: "Show only disabled tools"))
+                        .accessibilityIdentifier("agent.tools.disabledChip")
+                    }
+                    Text("\(catalog.count) tools")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
         .task { await loadUsage() }
         .sheet(isPresented: $showSitePolicy) {
             ToolSitePolicySheet(toolName: sitePolicyToolName)

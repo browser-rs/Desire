@@ -20,6 +20,7 @@ private struct HeatWidthKey: PreferenceKey {
 struct AgentStatsView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader: Bool
     @ObservedObject var conversationStore: ConversationStore
     /// 单价表：有配的话额外汇总一个金额（没配就只有 token，不显示 $0）。
     @ObservedObject var preference: AgentPreferenceStore
@@ -83,7 +84,7 @@ struct AgentStatsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if stats.isEmpty {
@@ -106,6 +107,19 @@ struct AgentStatsView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            if hidesPageHeader {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button(String(localized: "Monthly Report…")) { showMonthlyReport = true }
+                        .help(String(localized: "Monthly Report…"))
+                        .accessibilityIdentifier("agent.monthly.open")
+                    Button(action: reload) {
+                        Label("Reload", systemImage: "arrow.clockwise")
+                    }
+                    .help("Reload")
+                }
+            }
+        }
         .onAppear { reload() }   // 从别的页切回来时刷新（首帧已在 init 备好）
         .onChange(of: conversationStore.conversations.count) { _, _ in reload() }
         .sheet(isPresented: $showMonthlyReport) {

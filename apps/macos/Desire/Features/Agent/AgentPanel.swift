@@ -329,7 +329,7 @@ struct AgentPanel: View {
                 }
             }
         }
-        SwiftUI.ToolbarItem(placement: .automatic) {
+        ToolbarItemGroup(placement: .primaryAction) {
             Menu {
                 AgentPersonaMenuContent(
                     store: store,
@@ -338,21 +338,9 @@ struct AgentPanel: View {
                     onDistillSkill: { distillCurrentConversation() }
                 )
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                    Text(AgentNativeToolbarText.title(store: store, roster: roster))
-                        .lineLimit(1)
-                }
+                Image(systemName: "sparkles")
             }
             .help(String(localized: "Switch persona for this window"))
-        }
-        SwiftUI.ToolbarItem(placement: .automatic) {
-            Text(AgentNativeToolbarText.subtitle(store: store))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
             if store.isProcessing {
                 Button {
                     if store.isPaused { store.resume() } else { store.pause() }

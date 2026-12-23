@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 struct AgentTraceView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     @ObservedObject var conversationStore: ConversationStore
     @ObservedObject private var scheduler = AgentScheduler.shared
     /// 单价表在这里查（成本 = token × 单价）；没填单价的模型只显示 token，不显示 $0。
@@ -33,7 +34,7 @@ struct AgentTraceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     overviewSection
@@ -60,6 +61,70 @@ struct AgentTraceView: View {
         }
         .sheet(item: $workflowDraft) { payload in
             WorkflowSaveSheet(draft: payload.draft)
+        }
+        .toolbar {
+            if hidesPageHeader {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Menu {
+                        ForEach(conversationStore.conversations.prefix(15)) { conv in
+                            Button {
+                                selectedID = conv.id
+                                reload()
+                            } label: {
+                                Label(conv.title, systemImage: conv.id == selectedConversationID ? "checkmark" : "bubble.left")
+                            }
+                        }
+                    } label: {
+                        Label(selectedTitle, systemImage: "bubble.left")
+                            .lineLimit(1)
+                    }
+                    .help(selectedTitle)
+                    Menu {
+                        Button(String(localized: "Export 👍 turns as eval set")) { exportEvalSet() }
+                        Button(String(localized: "Export JSONL")) { exportJSONL() }
+                        let existing = Array(EvalExporter.listExports().prefix(5))
+                        if !existing.isEmpty {
+                            Divider()
+                            ForEach(existing, id: \.url) { entry in
+                                Menu(entry.url.lastPathComponent) {
+                                    Button(String(localized: "Reveal in Finder")) {
+                                        NSWorkspace.shared.activateFileViewerSelecting([entry.url])
+                                    }
+                                    Button(String(localized: "Register as eval fixture")) {
+                                        if let result = try? EvalExporter.registerAsFixture(from: entry.url) {
+                                            NSWorkspace.shared.activateFileViewerSelecting([result.url])
+                                        }
+                                    }
+                                    Button(String(localized: "Delete"), role: .destructive) {
+                                        EvalExporter.delete(entry.url)
+                                    }
+                                }
+                            }
+                        }
+                        let fixtures = Array(EvalExporter.listFixtures().prefix(5))
+                        if !fixtures.isEmpty {
+                            Divider()
+                            ForEach(fixtures, id: \.url) { entry in
+                                Menu("fixture: \(entry.url.lastPathComponent) · \(entry.count)") {
+                                    Button(String(localized: "Reveal in Finder")) {
+                                        NSWorkspace.shared.activateFileViewerSelecting([entry.url])
+                                    }
+                                    Button(String(localized: "Delete"), role: .destructive) {
+                                        EvalExporter.deleteFixture(entry.url)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Eval set", systemImage: "checklist")
+                    }
+                    .help("Eval set")
+                    Button(action: reload) {
+                        Label("Reload", systemImage: "arrow.clockwise")
+                    }
+                    .help("Reload")
+                }
+            }
         }
     }
 

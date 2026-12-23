@@ -8,6 +8,7 @@ import SwiftUI
 struct AgentMemoryView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     var onBack: () -> Void
     /// 当前浏览器档案（v0.9.7 件 ②-1）：nil = Default；面板按档案过滤。
     var profileID: UUID? = nil
@@ -66,7 +67,7 @@ struct AgentMemoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     profileSection
@@ -124,6 +125,81 @@ struct AgentMemoryView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: exportedURL)
+        .confirmationDialog(
+            "清空已学习的记忆？",
+            isPresented: $showClearConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("清空全部事实与摘要", role: .destructive) {
+                memory.clearLearnedMemory()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("所有 L1 事实和 L2 会话摘要会被删除。个人资料（L0）保留。此操作不可撤销。")
+        }
+        .alert("记忆体检", isPresented: Binding(
+            get: { checkupReport != nil },
+            set: { if !$0 { checkupReport = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(checkupReport ?? "")
+        }
+        .toolbar {
+            if hidesPageHeader {
+                SwiftUI.ToolbarItem(placement: .automatic) {
+                    HStack(spacing: 6) {
+                        Text(String(format: String(localized: "Profile: %@"), profileOf(nil)))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("memory.profile.current")
+                        Text("\(scopedFacts.count) 条 · \(scopedSummaryCount) 份摘要")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        forgetHost = ""
+                        forgetPlan = nil
+                        showForgetSite = true
+                    } label: {
+                        Label("Forget This Site…", systemImage: "globe.badge.chevron.backward")
+                    }
+                    .help(String(localized: "Forget This Site…"))
+                    Button {
+                        exportKnowledgeBase()
+                    } label: {
+                        Label("Export…", systemImage: "square.and.arrow.up")
+                    }
+                    .help("导出记忆知识库 Markdown（到“下载”文件夹）")
+                    Button {
+                        guard !isRunningCheckup else { return }
+                        isRunningCheckup = true
+                        let report = memory.runCheckup()
+                        isRunningCheckup = false
+                        checkupReport = String(localized: "Memory checkup: \(report.totalBefore) → \(report.totalAfter) facts — \(report.mergedRemoved) merged in \(report.mergedClusters) clusters, \(report.retired) retired, \(report.pendingConflicts) conflicts pending. Removed originals are archived.")
+                    } label: {
+                        Label("Memory checkup", systemImage: "stethoscope")
+                    }
+                    .disabled(isRunningCheckup)
+                    .help("记忆体检：合并近重复、退役陈旧事实（原文先归档）")
+                    Button {
+                        showImportSheet = true
+                    } label: {
+                        Label("Import…", systemImage: "square.and.arrow.down")
+                    }
+                    .help("从 Markdown 导入记忆（知识库导出格式）")
+                    .accessibilityIdentifier("memory.import.open")
+                    Button(role: .destructive) {
+                        showClearConfirmation = true
+                    } label: {
+                        Label("Clear…", systemImage: "trash")
+                    }
+                    .help("清空已学习的记忆（保留个人资料）")
+                    .disabled(scopedFacts.isEmpty && scopedSummaryCount == 0)
+                }
+            }
+        }
     }
 
     // MARK: - 知识库导出（ReMe 式 Markdown）
@@ -277,25 +353,6 @@ struct AgentMemoryView: View {
             .buttonStyle(.plain)
             .help("清空已学习的记忆（保留个人资料）")
             .disabled(scopedFacts.isEmpty && scopedSummaryCount == 0)
-            .confirmationDialog(
-                "清空已学习的记忆？",
-                isPresented: $showClearConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("清空全部事实与摘要", role: .destructive) {
-                    memory.clearLearnedMemory()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("所有 L1 事实和 L2 会话摘要会被删除。个人资料（L0）保留。此操作不可撤销。")
-            }
-            .alert("记忆体检", isPresented: Binding(
-                get: { checkupReport != nil },
-                set: { if !$0 { checkupReport = nil } })) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text(checkupReport ?? "")
-            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

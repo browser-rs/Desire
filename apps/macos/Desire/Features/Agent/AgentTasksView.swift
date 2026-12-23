@@ -14,6 +14,7 @@ struct AgentTasksView: View {
     }()
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     @ObservedObject private var store = AgentScheduler.shared
     @ObservedObject private var batchStore = BatchMediaExportStore.shared
     /// 费用估算用（v0.9.1 件 2）：nil = 不显示费用，只显示 token。
@@ -29,7 +30,7 @@ struct AgentTasksView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             if store.tasks.isEmpty {
                 emptyState
             } else {
@@ -60,6 +61,50 @@ struct AgentTasksView: View {
         }
         .sheet(isPresented: $showTimeZoneBatch) {
             ScheduleTimeZoneBatchSheet()
+        }
+        .toolbar {
+            if hidesPageHeader {
+                SwiftUI.ToolbarItem(placement: .automatic) {
+                    HStack(spacing: 6) {
+                        Text("\(store.tasks.count)")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Text(store.tasks.isEmpty
+                             ? String(localized: "Scheduled prompts and event triggers")
+                             : String(format: String(localized: "%lld enabled · %lld total"),
+                                      Int64(store.tasks.filter(\.isEnabled).count),
+                                      Int64(store.tasks.count)))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        showTriggerLog = true
+                    } label: {
+                        Label("Trigger Log…", systemImage: "list.bullet.clipboard")
+                    }
+                    .help(String(localized: "Trigger Log…"))
+                    .accessibilityIdentifier("tasks.triggerLog.open")
+                    Menu {
+                        Button(String(localized: "Export Tasks…")) { exportTasksJSON() }
+                        Button(String(localized: "Import Tasks…")) { importTasksJSON() }
+                        Divider()
+                        Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
+                        Divider()
+                        Button(String(localized: "Time Zones & Offsets…")) { showTimeZoneBatch = true }
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up.on.square")
+                    }
+                    .help(String(localized: "Share task configs as JSON"))
+                    Button {
+                        isCreating = true
+                    } label: {
+                        Label(String(localized: "New Task"), systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("tasks.new")
+                }
+            }
         }
     }
 

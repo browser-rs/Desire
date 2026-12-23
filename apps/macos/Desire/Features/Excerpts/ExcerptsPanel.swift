@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// 挂在 Agent 窗口"摘录"目的地；数据源 ExcerptStore.shared（同步域第十三域）。
 struct ExcerptsPanel: View {
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
     @ObservedObject private var store = ExcerptStore.shared
 
     @State private var query = ""
@@ -28,15 +29,7 @@ struct ExcerptsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-                .sheet(item: $relatedRequest) { SemanticRelatedSheet(request: $0) }
-                .sheet(isPresented: $showReview) {
-                    ReviewSheet(onClose: { showReview = false })
-                }
-                .sheet(item: $backlinkTarget) { excerpt in
-                    ExcerptBacklinkSheet(excerpt: excerpt,
-                                         hits: backlinks[excerpt.id] ?? [])
-                }
+            if !hidesPageHeader { header }
             filterBar
             Divider()
             if items.isEmpty {
@@ -64,8 +57,75 @@ struct ExcerptsPanel: View {
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
+        .sheet(item: $relatedRequest) { SemanticRelatedSheet(request: $0) }
+        .sheet(isPresented: $showReview) {
+            ReviewSheet(onClose: { showReview = false })
+        }
+        .sheet(item: $backlinkTarget) { excerpt in
+            ExcerptBacklinkSheet(excerpt: excerpt,
+                                 hits: backlinks[excerpt.id] ?? [])
+        }
         .task { reviewQueue.sync(with: store.excerpts) }
         .task(id: store.excerpts.count) { refreshBacklinks() }
+        .toolbar {
+            if hidesPageHeader {
+                SwiftUI.ToolbarItem(placement: .automatic) {
+                    Text("\(store.excerpts.count)")
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        reviewQueue.sync(with: store.excerpts)
+                        showReview = true
+                    } label: {
+                        Label(reviewQueue.due.isEmpty
+                              ? String(localized: "Review due excerpts")
+                              : String(localized: "\(reviewQueue.due.count) due"),
+                              systemImage: "clock.arrow.circlepath")
+                    }
+                    .help(String(localized: "Review due excerpts"))
+                    if isSelectingExcerpts {
+                        Button {
+                            draftWithAgent()
+                        } label: {
+                            Label(String(localized: "Draft with Agent (\(selectedExcerptIDs.count))"),
+                                  systemImage: "wand.and.stars")
+                        }
+                        .disabled(selectedExcerptIDs.isEmpty)
+                    }
+                    Button {
+                        if isSelectingExcerpts { selectedExcerptIDs.removeAll() }
+                        isSelectingExcerpts.toggle()
+                    } label: {
+                        Image(systemName: isSelectingExcerpts ? "checkmark.circle.fill" : "checkmark.circle")
+                    }
+                    .help(String(localized: "Select excerpts for drafting"))
+                    Button {
+                        copyMarkdown()
+                    } label: {
+                        Label(exportCopied ? String(localized: "Copied") : String(localized: "Copy Markdown"),
+                              systemImage: exportCopied ? "checkmark" : "doc.on.doc")
+                    }
+                    .disabled(items.isEmpty)
+                    Button {
+                        exportToFile()
+                    } label: {
+                        Label(String(localized: "Export .md"), systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(items.isEmpty)
+                    if !store.excerpts.isEmpty {
+                        Button(role: .destructive) {
+                            store.clearAll()
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .help(String(localized: "Clear all (tombstones sync to other devices)"))
+                        .accessibilityLabel(Text("Clear all excerpts"))
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - 头部与过滤

@@ -38,9 +38,9 @@ class AgentFloatingPanel {
             defer: false
         )
         panel.title = "Agent"
-        // 悬浮面板内容已有 AgentHeaderView：隐藏 NSPanel 标题文字的绘制，
-        // 避免同一列顶部再出现一条灰色「Agent」标题（2026-12-23 用户截图）。
-        panel.titleVisibility = .hidden
+        // 与设置页一致：原生 titlebar/toolbar 标题可见（不再隐藏标题栏），
+        // 由 SwiftUI NavigationSplitView 在系统 toolbar 中绘制标题/动作。
+        panel.titleVisibility = .visible
         panel.titlebarAppearsTransparent = true
         panel.isFloatingPanel = true
         panel.level = .floating

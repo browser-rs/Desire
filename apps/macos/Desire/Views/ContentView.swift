@@ -451,12 +451,16 @@ struct ContentView: View {
                 .help(String(localized: "This window uses temporary data; closing it clears cookies and storage."))
             }
         }
-        .background(WindowChromeGuard(onWindow: { hostingWindow = $0 }) {
-            // This window just became key — record it as the
-            // session-persistence target. (AI tools do NOT depend on this;
-            // each window's AI session is pinned to its own TabManager.)
-            appState.attach(tabManager: tabManager)
-        })
+        .background(WindowChromeGuard(
+            onWindow: { hostingWindow = $0 },
+            onBecomeKey: {
+                // This window just became key — record it as the
+                // session-persistence target. (AI tools do NOT depend on this;
+                // each window's AI session is pinned to its own TabManager.)
+                appState.attach(tabManager: tabManager)
+            },
+            standardChrome: usageMode.mode == .agentFocus
+        ))
         .onAppear {
             tabManager.startAutoRefreshScheduler()
             // 首窗相位（0.6.4 启动分段第三拍；每个窗口都会打，首条即首窗）。

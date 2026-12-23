@@ -111,9 +111,11 @@ struct AgentSkillsView: View {
         }
     }
 
+    @Environment(\.hidesAgentPageHeader) private var hidesPageHeader
+
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !hidesPageHeader { header }
             toolbar
             if filtered.isEmpty && candidateStore.candidates.isEmpty {
                 emptyState
@@ -257,6 +259,15 @@ struct AgentSkillsView: View {
             Button(String(localized: "OK")) { exportedPath = nil }
         } message: {
             Text(exportedPath ?? "")
+        }
+        .toolbar {
+            if hidesPageHeader {
+                SwiftUI.ToolbarItem(placement: .automatic) {
+                    Text("\(store.skills.count)")
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 

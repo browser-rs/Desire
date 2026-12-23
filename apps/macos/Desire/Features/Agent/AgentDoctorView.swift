@@ -43,9 +43,16 @@ struct AgentDoctorView: View {
             if hidesPageHeader {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if let report {
-                        Text("\(report.passed)/\(report.checks.count)")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(report.ok ? .green : .orange)
+                        HStack(spacing: 4) {
+                            Image(systemName: report.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .font(.system(size: 10, weight: .medium))
+                            Text(verbatim: "\(report.passed)/\(report.checks.count)")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        }
+                        .foregroundStyle(report.ok ? .green : .orange)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .fixedSize()
                     }
                     Button {
                         Task { await run() }

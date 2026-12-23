@@ -148,9 +148,16 @@ struct AgentCapabilitiesView: View {
                         .help(String(localized: "Show only disabled tools"))
                         .accessibilityIdentifier("agent.tools.disabledChip")
                     }
-                    Text("\(catalog.count) tools")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "wrench.and.screwdriver")
+                            .font(.system(size: 9.5, weight: .medium))
+                        Text(String(localized: "\(catalog.count) tools"))
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .fixedSize()
                 }
             }
         }

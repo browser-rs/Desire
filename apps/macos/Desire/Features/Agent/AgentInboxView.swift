@@ -132,13 +132,27 @@ struct AgentInboxView: View {
             if hidesPageHeader {
                 SwiftUI.ToolbarItem(placement: .automatic) {
                     if let note = retryNote ?? flushNote {
-                        Text(note)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(appAccent)
+                        HStack(spacing: 4) {
+                            Image(systemName: "tray")
+                                .font(.system(size: 10, weight: .medium))
+                            Text(note)
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .foregroundStyle(appAccent)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .fixedSize()
                     } else if totalItems > 0 {
-                        Text("\(totalItems) item(s)")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Image(systemName: "tray")
+                                .font(.system(size: 10, weight: .medium))
+                            Text("\(totalItems) item(s)")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .fixedSize()
                     }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {

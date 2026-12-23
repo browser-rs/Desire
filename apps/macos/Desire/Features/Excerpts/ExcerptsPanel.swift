@@ -70,9 +70,16 @@ struct ExcerptsPanel: View {
         .toolbar {
             if hidesPageHeader {
                 SwiftUI.ToolbarItem(placement: .automatic) {
-                    Text("\(store.excerpts.count)")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.tertiary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.quote")
+                            .font(.system(size: 10, weight: .medium))
+                        Text(verbatim: "\(store.excerpts.count)")
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    }
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .fixedSize()
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {

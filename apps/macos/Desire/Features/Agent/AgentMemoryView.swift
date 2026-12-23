@@ -148,6 +148,8 @@ struct AgentMemoryView: View {
             if hidesPageHeader {
                 SwiftUI.ToolbarItem(placement: .automatic) {
                     HStack(spacing: 6) {
+                        Image(systemName: "brain.head.profile")
+                            .font(.system(size: 10, weight: .medium))
                         Text(String(format: String(localized: "Profile: %@"), profileOf(nil)))
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary)
@@ -156,6 +158,10 @@ struct AgentMemoryView: View {
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .fixedSize()
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {

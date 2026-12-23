@@ -263,9 +263,16 @@ struct AgentSkillsView: View {
         .toolbar {
             if hidesPageHeader {
                 SwiftUI.ToolbarItem(placement: .automatic) {
-                    Text("\(store.skills.count)")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "puzzlepiece.extension")
+                            .font(.system(size: 10, weight: .medium))
+                        Text(verbatim: "\(store.skills.count)")
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    }
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .fixedSize()
                 }
             }
         }

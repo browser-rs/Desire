@@ -77,6 +77,9 @@ struct AgentTasksView: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .fixedSize()
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {

@@ -183,15 +183,16 @@ struct WindowChromeGuard: NSViewRepresentable {
             if inFullscreenTransition || window.styleMask.contains(.fullScreen) {
                 return
             }
-            if !window.titlebarAppearsTransparent {
-                window.titlebarAppearsTransparent = true
-            }
             if !window.styleMask.contains(.fullSizeContentView) {
                 window.styleMask.insert(.fullSizeContentView)
             }
             if standardChrome {
-                // 与设置页一致：标准原生 toolbar/titlebar（标题由
-                // NavigationSplitView 的 navigationTitle 写入并显示）。
+                // 与默认 SwiftUI NavigationSplitView 窗口一致：fullSizeContentView
+                // + 非透明 titlebar。透明 titlebar 会让滚动内容直接从 header
+                // 透出来，且与默认窗口的列分隔/滚动边缘效果不符。
+                if window.titlebarAppearsTransparent {
+                    window.titlebarAppearsTransparent = false
+                }
                 if window.titleVisibility != .visible {
                     window.titleVisibility = .visible
                 }
@@ -199,6 +200,9 @@ struct WindowChromeGuard: NSViewRepresentable {
                     window.title = "Agent"
                 }
                 return
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
             }
             if window.titleVisibility != .hidden {
                 window.titleVisibility = .hidden

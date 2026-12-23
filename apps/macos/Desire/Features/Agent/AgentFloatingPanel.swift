@@ -41,7 +41,7 @@ class AgentFloatingPanel {
         // 与设置页一致：原生 titlebar/toolbar 标题可见（不再隐藏标题栏），
         // 由 SwiftUI NavigationSplitView 在系统 toolbar 中绘制标题/动作。
         panel.titleVisibility = .visible
-        panel.titlebarAppearsTransparent = true
+        panel.titlebarAppearsTransparent = false
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false

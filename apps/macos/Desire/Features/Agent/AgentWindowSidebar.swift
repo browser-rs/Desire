@@ -27,11 +27,14 @@ struct AgentWindowSidebar: View {
     /// 点选（List 的 Set selection），头部变批量工具条（全选/删除/完成）。
     @State private var multiSelectMode = false
     @State private var selectedIDs: Set<UUID> = []
+    /// 目的地导航（收件箱…摘录库）默认折叠：会话列表上移，不被 10 行导航压到下面。
+    @State private var workspaceExpanded = AppPrefs.defaults.bool(
+        forKey: "agent.window.workspaceExpanded")
 
     var body: some View {
         VStack(spacing: 0) {
             sidebarHeader
-            destinationsSection
+            workspaceSection
             Divider().opacity(0.6)
             conversationsHeader
             searchField
@@ -59,6 +62,62 @@ struct AgentWindowSidebar: View {
         .padding(.leading, 12)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
+    }
+
+    private var workspaceSection: some View {
+        DisclosureGroup(isExpanded: $workspaceExpanded) {
+            destinationsSection
+        } label: {
+            HStack(spacing: 6) {
+                Text("Workspace")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if let current = currentDestinationSummary {
+                    HStack(spacing: 4) {
+                        Image(systemName: current.icon)
+                            .font(.system(size: 9, weight: .medium))
+                        Text(current.label)
+                            .font(.system(size: 10, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(appAccent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(appAccent.opacity(0.14)))
+                }
+                Text(verbatim: "\(destinationCount)")
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.trailing, 4)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+        .onChange(of: workspaceExpanded) { _, expanded in
+            AppPrefs.defaults.set(expanded, forKey: "agent.window.workspaceExpanded")
+        }
+    }
+
+    private var destinationCount: Int { 10 }
+
+    private var currentDestinationSummary: (label: String, icon: String)? {
+        switch destination {
+        case .chat: return nil
+        case .inbox: return (String(localized: "Inbox"), "tray")
+        case .tasks: return (String(localized: "Tasks"), "clock.badge.checkmark")
+        case .skills: return (String(localized: "Skills"), "puzzlepiece.extension")
+        case .memory: return (String(localized: "Memory"), "brain.head.profile")
+        case .stats: return (String(localized: "Usage"), "chart.bar.xaxis")
+        case .trace: return (String(localized: "Trace"),
+                             "point.topleft.down.to.point.bottomright.curvepath")
+        case .capabilities: return (String(localized: "Capabilities"),
+                                    "sparkles.rectangle.stack")
+        case .doctor: return (String(localized: "Doctor"), "stethoscope")
+        case .promotion: return (String(localized: "Operations"), "megaphone")
+        case .excerpts: return (String(localized: "Excerpts"), "text.quote")
+        }
     }
 
     // MARK: - Destinations（智能体区）

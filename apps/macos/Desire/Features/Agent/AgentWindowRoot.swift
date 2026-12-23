@@ -34,6 +34,7 @@ struct AgentWindowRoot: View {
 
     @State private var isSidebarExpanded = AppPrefs.defaults.bool(forKey: AgentWindowRoot.sidebarKey)
     @State private var destination: AgentWindowDestination = .chat
+    @ObservedObject private var roster = AgentRosterStore.shared
 
     /// `bool(forKey:)` 对不存在的键返回 false = 默认折叠。
     static let sidebarKey = "agent.window.sidebarExpanded"
@@ -75,19 +76,89 @@ struct AgentWindowRoot: View {
     /// 技能是本次新增的独立页。返回按钮统一回聊天。
     @ViewBuilder
     private var detail: some View {
-        switch destination {
-        case .chat:
+        if destination == .chat {
             AgentPanel(
                 store: store,
                 conversationStore: conversationStore,
                 onToggleWhiteboard: onToggleWhiteboard,
                 onToggleBall: onToggleBall,
                 hidesHeaderNavigation: true,
+                usesNativeToolbar: true,
                 promptCenter: store.promptCenter,
                 // 独立窗口放开限宽（v0.8.67 用户反馈）：窗口可拖到很宽，
                 // 固定 960 会在两侧留大空白。内嵌面板维持默认 960。
                 contentMaxWidth: nil
             )
+        } else {
+            destinationPage
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { destinationToolbarContent }
+                .navigationTitle(AgentNativeToolbarText.title(store: store, roster: roster))
+                .navigationSubtitle(AgentNativeToolbarText.subtitle(store: store))
+        }
+    }
+
+    /// 目的地页同样挂一套原生 toolbar：顶栏不会因为切到记忆/能力等页面而
+    /// 变成空白标题带，侧栏切换时动作与标题保持一致。
+    @ToolbarContentBuilder
+    private var destinationToolbarContent: some ToolbarContent {
+        SwiftUI.ToolbarItem(placement: .automatic) {
+            Menu {
+                AgentPersonaMenuContent(
+                    store: store,
+                    preference: store.preference,
+                    roster: roster
+                )
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                    Text(AgentNativeToolbarText.title(store: store, roster: roster))
+                        .lineLimit(1)
+                }
+            }
+            .help(String(localized: "Switch persona for this window"))
+        }
+        SwiftUI.ToolbarItem(placement: .automatic) {
+            Text(AgentNativeToolbarText.subtitle(store: store))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            if let onToggleWhiteboard {
+                Button(action: onToggleWhiteboard) {
+                    Label("Whiteboard", systemImage: "paintpalette")
+                }
+                .help("Whiteboard")
+            }
+            if let onToggleBall {
+                Button(action: onToggleBall) {
+                    Label("Floating Ball", systemImage: "circle.circle")
+                }
+                .help("Toggle Agent Ball")
+            }
+            Button {
+                switchDestination(.chat)
+                store.clear()
+            } label: {
+                Label("New chat", systemImage: "plus.bubble")
+            }
+            .help("New chat")
+            Button {
+                store.clear()
+            } label: {
+                Label("Clear conversation", systemImage: "trash")
+            }
+            .disabled(store.messages.isEmpty)
+            .help("Clear conversation")
+        }
+    }
+
+    @ViewBuilder
+    private var destinationPage: some View {
+        switch destination {
+        case .chat:
+            EmptyView()
         case .inbox:
             AgentInboxView(
                 conversationStore: conversationStore,

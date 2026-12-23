@@ -32,7 +32,7 @@ class AgentFloatingPanel {
         }
 
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 600),
+            contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -47,9 +47,10 @@ class AgentFloatingPanel {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // 两栏布局：侧栏展开态需要更宽的窗口下限（存档状态决定初始 minSize，
-        // 必须在 frame 还原前设置——还原时按 minSize 钳制）。
+        // 必须在 frame 还原前设置——还原时按 minSize 钳制）。窗口足够宽，
+        // 原生 NavigationSplitView 的 toolbar 动作才不会被挤进系统溢出菜单。
         let sidebarExpanded = AppPrefs.defaults.bool(forKey: AgentWindowRoot.sidebarKey)
-        panel.minSize = NSSize(width: sidebarExpanded ? 560 : 320, height: 480)
+        panel.minSize = NSSize(width: sidebarExpanded ? 720 : 520, height: 480)
 
         // Capture only the stores, not self — the window holds the content
         // closure forever, so a `self` capture would pin the whole panel
@@ -86,7 +87,7 @@ class AgentFloatingPanel {
     /// ≈ 560）；收起时还原窄窗下限。展开瞬间窗口过窄则就地放宽（动画），
     /// 否则侧栏会把聊天列挤成一条缝。
     private static func applySidebarWindowMetrics(_ panel: NSPanel, expanded: Bool) {
-        let minWidth: CGFloat = expanded ? 560 : 320
+        let minWidth: CGFloat = expanded ? 720 : 520
         panel.minSize = NSSize(width: minWidth, height: 480)
         if expanded, panel.frame.width < minWidth {
             var frame = panel.frame

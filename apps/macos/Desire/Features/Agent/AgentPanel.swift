@@ -114,6 +114,12 @@ struct AgentPanel: View {
     /// 的"智能体"区，头部不再重复这排按钮（白板/悬浮球/新对话/清空保留——
     /// 它们是动作不是导航）。浏览器内嵌面板不受影响（默认 false）。
     var hidesHeaderNavigation: Bool = false
+    /// 由原生 NavigationSplitView 托管的窗口（独立工作台 / 浏览器 toolbar 窗口）：
+    /// 不画自绘 AgentHeaderView，改把标题/动作放进系统 toolbar；聊天区内容不变。
+    /// 浏览器内嵌侧栏保持 false（没有 window toolbar，沿用原 header）。
+    var usesNativeToolbar: Bool = false
+    /// 多 Agent 人设名册：原生 toolbar 标题/切换菜单用。
+    @ObservedObject private var roster = AgentRosterStore.shared
     @ObservedObject private var memory = AgentMemoryStore.shared
     /// Context Packs（v0.9.8 件 ③-1）。
     @ObservedObject private var contextPacks = ContextPackStore.shared
@@ -186,7 +192,19 @@ struct AgentPanel: View {
     }
     @State private var derived = DerivedBox()
 
+    @ViewBuilder
     var body: some View {
+        if usesNativeToolbar {
+            panelBody
+                .toolbar { nativeToolbarContent }
+                .navigationTitle(AgentNativeToolbarText.title(store: store, roster: roster))
+                .navigationSubtitle(AgentNativeToolbarText.subtitle(store: store))
+        } else {
+            panelBody
+        }
+    }
+
+    private var panelBody: some View {
         VStack(spacing: 0) {
             if !memory.onboardingCompleted {
                 // 三步首启引导（0.6.7）：模型/拦截/同步+个性化（取代旧单屏）。
@@ -290,29 +308,125 @@ struct AgentPanel: View {
         }
     }
 
+    // MARK: - Native toolbar (hosted windows)
+
+    /// 原生 NavigationSplitView 窗口的系统 toolbar 按钮；聊天区主体完全不变。
+    @ToolbarContentBuilder
+    private var nativeToolbarContent: some ToolbarContent {
+        SwiftUI.ToolbarItem(placement: .automatic) {
+            HStack(spacing: 8) {
+                CrossWindowSessionsIndicator(currentStore: store)
+                AgentJobsChip(conversationID: store.conversationId)
+                if store.fullAccess {
+                    Label("FULL ACCESS", systemImage: "bolt.shield.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.orange.opacity(0.15)))
+                        .overlay(Capsule().stroke(Color.orange.opacity(0.5), lineWidth: 0.8))
+                        .help("All tools run without approval — including code execution. Toggle in the input bar.")
+                }
+            }
+        }
+        SwiftUI.ToolbarItem(placement: .automatic) {
+            Menu {
+                AgentPersonaMenuContent(
+                    store: store,
+                    preference: store.preference,
+                    roster: roster,
+                    onDistillSkill: { distillCurrentConversation() }
+                )
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                    Text(AgentNativeToolbarText.title(store: store, roster: roster))
+                        .lineLimit(1)
+                }
+            }
+            .help(String(localized: "Switch persona for this window"))
+        }
+        SwiftUI.ToolbarItem(placement: .automatic) {
+            Text(AgentNativeToolbarText.subtitle(store: store))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            if store.isProcessing {
+                Button {
+                    if store.isPaused { store.resume() } else { store.pause() }
+                } label: {
+                    Label(store.isPaused ? "Resume" : "Pause",
+                          systemImage: store.isPaused ? "play.fill" : "pause.fill")
+                }
+                Button {
+                    store.cancel()
+                } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                }
+            }
+            if let onToggleWhiteboard {
+                Button(action: onToggleWhiteboard) {
+                    Label("Whiteboard", systemImage: "paintpalette")
+                }
+                .help("Whiteboard")
+            }
+            if let onToggleBall {
+                Button(action: onToggleBall) {
+                    Label("Floating Ball", systemImage: "circle.circle")
+                }
+                .help("Toggle Agent Ball")
+            }
+            Button {
+                store.refreshArchiveCount()
+                showArchive = true
+            } label: {
+                Label("Archived Turns", systemImage: "archivebox")
+            }
+            .disabled(store.archiveCount == 0)
+            .help("Archived Turns")
+            Button {
+                store.clear()
+            } label: {
+                Label("New chat", systemImage: "plus.bubble")
+            }
+            .help("New chat")
+            Button {
+                store.clear()
+            } label: {
+                Label("Clear conversation", systemImage: "trash")
+            }
+            .disabled(store.messages.isEmpty)
+            .help("Clear conversation")
+        }
+    }
+
     // MARK: - Main content
 
     private var mainContent: some View {
         VStack(spacing: 0) {
-            AgentHeaderView(
-                store: store,
-                preference: store.preference,
-                hasHistory: !conversationStore.conversations.isEmpty,
-                hasArchive: store.archiveCount > 0,
-                onShowArchive: {
-                    store.refreshArchiveCount()
-                    showArchive = true
-                },
-                onShowHistory: hidesHeaderNavigation ? nil : { showHistory = true },
-                onShowCapabilities: hidesHeaderNavigation ? nil : { showCapabilities = true },
-                onDistillSkill: { distillCurrentConversation() },
-                onShowTrace: hidesHeaderNavigation ? nil : { showTrace = true },
-                onShowStats: hidesHeaderNavigation ? nil : { showStats = true },
-                onShowMemory: hidesHeaderNavigation ? nil : { showMemory = true },
-                onShowWhiteboard: onToggleWhiteboard,
-                onToggleBall: onToggleBall,
-                onNewChat: { store.clear() }
-            )
+            if !usesNativeToolbar {
+                AgentHeaderView(
+                    store: store,
+                    preference: store.preference,
+                    hasHistory: !conversationStore.conversations.isEmpty,
+                    hasArchive: store.archiveCount > 0,
+                    onShowArchive: {
+                        store.refreshArchiveCount()
+                        showArchive = true
+                    },
+                    onShowHistory: hidesHeaderNavigation ? nil : { showHistory = true },
+                    onShowCapabilities: hidesHeaderNavigation ? nil : { showCapabilities = true },
+                    onDistillSkill: { distillCurrentConversation() },
+                    onShowTrace: hidesHeaderNavigation ? nil : { showTrace = true },
+                    onShowStats: hidesHeaderNavigation ? nil : { showStats = true },
+                    onShowMemory: hidesHeaderNavigation ? nil : { showMemory = true },
+                    onShowWhiteboard: onToggleWhiteboard,
+                    onToggleBall: onToggleBall,
+                    onNewChat: { store.clear() }
+                )
+            }
 
             if let currentID = store.conversationId,
                let lineage = ConversationForkCore.summary(

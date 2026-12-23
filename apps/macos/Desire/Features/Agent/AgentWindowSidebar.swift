@@ -357,33 +357,46 @@ struct AgentWindowSidebar: View {
         }
     }
 
+    private func selectConversation(_ conv: Conversation) {
+        if conv.id != sessionStore.conversationId {
+            sessionStore.loadConversation(conv.id)
+        }
+        onActivateChat()
+    }
+
+    /// 选中行背景：与 macOS 侧栏一致的圆角灰底，替代 `.plain` List 自带的全宽亮蓝高亮。
+    @ViewBuilder
+    private func conversationRowBackground(_ selected: Bool) -> some View {
+        if selected {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.10))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+        } else {
+            Color.clear
+        }
+    }
+
     private var normalConversationList: some View {
-        List(
-            selection: Binding<UUID?>(
-                get: { sessionStore.conversationId },
-                set: { id in
-                    // nil = List 侧的取消选择（内容刷新时会来），别当"点行了"。
-                    guard let id else { return }
-                    if id != sessionStore.conversationId {
-                        sessionStore.loadConversation(id)
-                    }
-                    onActivateChat()
-                }
-            )
-        ) {
+        List {
             ForEach(groups) { group in
                 Section(group.title) {
                     ForEach(group.items) { conv in
+                        let selected = conv.id == sessionStore.conversationId
                         AgentWindowSidebarRow(
                             conversation: conv,
-                            isCurrent: conv.id == sessionStore.conversationId,
-                            isSelected: conv.id == sessionStore.conversationId,
+                            isCurrent: selected,
                             lineage: ConversationForkCore.summary(
                                 for: conv.id, in: conversationStore.conversations)
                         )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { selectConversation(conv) }
+                        .listRowBackground(conversationRowBackground(selected))
                         .listRowSeparator(.hidden)
+                        .listSectionSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                        .tag(conv.id)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 confirmDelete(conv)

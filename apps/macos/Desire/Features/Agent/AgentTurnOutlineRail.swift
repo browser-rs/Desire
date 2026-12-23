@@ -8,65 +8,84 @@ struct AgentMessageOutlineRail: View {
     let onSelect: (AgentConversationTurn) -> Void
 
     @State private var hoveredTurnID: UUID?
+    private let railWidth: CGFloat = 28
+    private let activeWidth: CGFloat = 24
+    private let waveSigma: Double = 1.55
 
     private var activeTurnID: UUID? { hoveredTurnID ?? selectedTurnID }
+
+    private var activeIndex: Int? {
+        guard let activeTurnID else { return nil }
+        return turns.firstIndex(where: { $0.id == activeTurnID })
+    }
 
     var body: some View {
         GeometryReader { geo in
             let count = turns.count
             let available = max(40, geo.size.height - 28)
-            let spacing = count > 1
-                ? min(10, max(1.5, available / CGFloat(count - 1)))
-                : 0
-            let tickHeight = min(2, max(1.5, spacing * 0.5))
-            let total = count > 1 ? CGFloat(count - 1) * spacing : 0
+            let spacing: CGFloat = count > 0
+                ? min(14, max(4, available / CGFloat(count)))
+                : 14
+            let total = CGFloat(count) * spacing
             let startY = max(14, (geo.size.height - total) / 2)
             ZStack(alignment: .topLeading) {
                 Color.clear
-                ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
-                    let active = activeTurnID == turn.id
-                    let y = startY + CGFloat(index) * spacing
-                    Button {
-                        onSelect(turn)
-                    } label: {
-                        Capsule()
-                            .fill(active ? Color.primary : Color.secondary.opacity(0.55))
-                            .frame(width: active ? 15 : (turn.userMessageID != nil ? 10 : 7),
-                                   height: active ? max(2.5, tickHeight + 0.5) : tickHeight)
-                            .frame(width: 20, height: max(2, spacing))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .position(x: 10, y: y)
-                    .onHover { inside in
-                        if inside {
-                            hoveredTurnID = turn.id
-                        } else if hoveredTurnID == turn.id {
-                            hoveredTurnID = nil
+                VStack(spacing: 0) {
+                    ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
+                        let active = activeTurnID == turn.id
+                        let wave: Double = {
+                            guard let activeIndex else { return 0 }
+                            let d = Double(abs(activeIndex - index))
+                            return exp(-(d * d) / (2 * waveSigma * waveSigma))
+                        }()
+                        let baseWidth: CGFloat = turn.userMessageID != nil ? 7 : 5
+                        let width = active
+                            ? activeWidth
+                            : baseWidth + (activeWidth - baseWidth) * CGFloat(wave)
+                        let height = active ? 3.5 : 2 + 1.6 * CGFloat(wave)
+                        Button {
+                            onSelect(turn)
+                        } label: {
+                            Capsule()
+                                .fill(active
+                                      ? AnyShapeStyle(Color.primary)
+                                      : AnyShapeStyle(Color.secondary.opacity(0.32 + 0.55 * wave)))
+                                .frame(width: width, height: height)
+                                .frame(width: railWidth, height: spacing, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .onHover { inside in
+                            if inside {
+                                hoveredTurnID = turn.id
+                            } else if hoveredTurnID == turn.id {
+                                hoveredTurnID = nil
+                            }
+                        }
+                        .accessibilityLabel(Text(turn.userPreview.isEmpty
+                                                 ? String(localized: "Untitled")
+                                                 : turn.userPreview))
+                        .accessibilityIdentifier("agent.outline.tick.\(index)")
                     }
-                    .accessibilityLabel(Text(turn.userPreview.isEmpty
-                                             ? String(localized: "Untitled")
-                                             : turn.userPreview))
-                    .accessibilityIdentifier("agent.outline.tick.\(index)")
                 }
+                .frame(width: railWidth, height: total, alignment: .topLeading)
+                .offset(y: startY)
                 if let active = turns.first(where: { $0.id == activeTurnID }),
                    let idx = turns.firstIndex(where: { $0.id == active.id }) {
-                    let y = startY + CGFloat(idx) * spacing
+                    let y = startY + CGFloat(idx) * spacing + spacing / 2
                     let cardY = max(6, min(geo.size.height - 116, y - 54))
                     AgentTurnPreviewCard(turn: active)
                         .frame(width: 300)
-                        .offset(x: 26, y: cardY)
+                        .offset(x: railWidth + 2, y: cardY)
                         .zIndex(20)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
             }
+            .animation(.spring(response: 0.30, dampingFraction: 0.72), value: activeTurnID)
         }
-        .frame(width: 20)
+        .frame(width: railWidth)
         .frame(maxHeight: .infinity)
-        .animation(.hoverFast, value: hoveredTurnID)
-        .animation(.hoverFast, value: selectedTurnID)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent.outline.rail")
     }

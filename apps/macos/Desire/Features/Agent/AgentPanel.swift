@@ -1199,7 +1199,7 @@ struct AgentPanel: View {
         guard messageViewportWidth > 0 else { return 2 }
         let limit = contentMaxWidth ?? messageViewportWidth
         let columnWidth = min(messageViewportWidth, limit)
-        return max(2, (messageViewportWidth - columnWidth) / 2 - 22)
+        return max(2, (messageViewportWidth - columnWidth) / 2 - 28)
     }
 
     /// 一轮对话：用户消息保持可见，助手/工具消息收进可折叠组。
@@ -1648,7 +1648,7 @@ struct AgentPanel: View {
                         .onAppear { scrollProxy = proxy }
                 }
                 .padding(.vertical, 12)
-                .padding(.leading, showOutline ? 14 : 0)
+                .padding(.leading, showOutline ? 28 : 0)
                 // 可读性上限：面板能拖很宽，满行的文字不好扫读。
                 .contentColumnWidth(contentMaxWidth)
                 .frame(maxWidth: .infinity)

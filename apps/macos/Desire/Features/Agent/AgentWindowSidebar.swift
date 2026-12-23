@@ -325,6 +325,40 @@ struct AgentWindowSidebar: View {
                                     for: conv.id, in: conversationStore.conversations)
                             )
                             .tag(conv.id)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                confirmDelete(conv)
+                            } label: {
+                                Label(String(localized: "Delete"), systemImage: "trash")
+                            }
+                            .accessibilityIdentifier("agent.conversation.swipe.delete")
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            Button {
+                                renameConversation(conv)
+                            } label: {
+                                Label(String(localized: "Edit"), systemImage: "pencil")
+                            }
+                            .tint(appAccent)
+                            .accessibilityIdentifier("agent.conversation.swipe.edit")
+                        }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    confirmDelete(conv)
+                                } label: {
+                                    Label(String(localized: "Delete"), systemImage: "trash")
+                                }
+                                .accessibilityIdentifier("agent.conversation.swipe.delete")
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button {
+                                    renameConversation(conv)
+                                } label: {
+                                    Label(String(localized: "Edit"), systemImage: "pencil")
+                                }
+                                .tint(appAccent)
+                                .accessibilityIdentifier("agent.conversation.swipe.edit")
+                            }
                         }
                     }
                 }

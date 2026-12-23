@@ -46946,6 +46946,419 @@ func testV0950Core() {
 }
 testV0950Core()
 
+func v0951UTC(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0) -> Date {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    return cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: mi))!
+}
+
+func testV0951Core() {
+    // B-24 Web Apps config pack
+    let webA = WebAppPackCore.Entry(name: "Docs", startURL: "https://docs.example.com/app", shareSession: false,
+                                    manualOrder: 0,
+                                    manifest: .init(name: "Docs", scope: "https://docs.example.com/app",
+                                                    display: "standalone", sourceURL: "https://docs.example.com/app?x=1#f",
+                                                    themeColor: "#112233", backgroundColor: "#GGGGGG"))
+    let webB = WebAppPackCore.Entry(name: "Mail", startURL: "https://mail.example.com", shareSession: true, manualOrder: 1)
+    if case .success(let pack) = WebAppPackCore.makePack(apps: [webA, webB], appVersion: "0.9.51") {
+        let packData = WebAppPackCore.encode(pack)!
+        if case .success(let decoded) = WebAppPackCore.decode(data: packData) {
+            check("B-24 pack roundtrip + manifest sanitized",
+                  decoded.appCount == 2 && decoded.apps[0].manifest?.backgroundColor == nil
+                  && decoded.apps[0].manifest?.sourceURL == "https://docs.example.com/app"
+                  && decoded.apps[1].name == "Mail")
+        } else { check("B-24 pack roundtrip", false) }
+        let tampered = Data(String(decoding: packData, as: UTF8.self)
+            .replacingOccurrences(of: "Mail", with: "Mial").utf8)
+        check("B-24 checksum mismatch", {
+            if case .failure(.checksumMismatch) = WebAppPackCore.decode(data: tampered) { return true }
+            return false
+        }())
+        let existing = [
+            WebAppPackCore.ExistingApp(id: UUID(), name: "Docs Old", startURL: "https://docs.example.com/app", shareSession: false,
+                                       manifest: decodedAppsManifest(pack, 0), manualOrder: 0),
+            WebAppPackCore.ExistingApp(id: UUID(), name: "Other", startURL: "https://other.example.com", shareSession: false, manualOrder: 1),
+        ]
+        let plan = WebAppPackCore.makePlan(pack: pack, packHash: WebAppPackCore.sha256Hex(packData), existing: existing)
+        check("B-24 plan new/conflict", plan.counts.new == 1 && plan.counts.conflict == 1
+              && plan.entries.first?.status == .conflict && plan.entries.first?.differences.contains("name") == true)
+        let replaceAll = WebAppPackCore.updates(plan: plan, pack: pack, resolutions: [0: .replace])
+        if case .success(let updates) = replaceAll {
+            check("B-24 apply replace plan", updates.count == 2 && updates.contains(where: { $0.action == "replace" && $0.existingID == existing[0].id }))
+        } else { check("B-24 apply replace plan", false) }
+        let plan2 = WebAppPackCore.makePlan(pack: pack, packHash: "h", existing: [
+            WebAppPackCore.ExistingApp(id: UUID(), name: "Docs", startURL: "https://docs.example.com/app", shareSession: false, manifest: decodedAppsManifest(pack, 0), manualOrder: 0),
+            WebAppPackCore.ExistingApp(id: UUID(), name: "Mail", startURL: "https://mail.example.com", shareSession: true, manualOrder: 1),
+            WebAppPackCore.ExistingApp(id: UUID(), name: "Other", startURL: "https://other.example.com", shareSession: false, manualOrder: 2),
+        ])
+        check("B-24 unchanged + nothing-to-apply", plan2.counts.unchanged == 2 && {
+            if case .failure(.nothingToApply) = WebAppPackCore.updates(plan: plan2, pack: pack, resolutions: [:]) { return true }
+            return false
+        }())
+        check("B-24 url normalize", WebAppPackCore.normalizedURL("HTTPS://Example.COM:443") == "https://example.com/")
+        check("B-24 invalid entries rejected", {
+            if case .failure(.urlCredentials) = WebAppPackCore.makePack(apps: [.init(name: "X", startURL: "https://u:p@x.com", shareSession: false)], appVersion: "1") { return true }
+            return false
+        }() && {
+            if case .failure(.invalidName) = WebAppPackCore.makePack(apps: [.init(name: "  ", startURL: "https://x.com", shareSession: false)], appVersion: "1") { return true }
+            return false
+        }() && {
+            if case .failure(.duplicateInPack) = WebAppPackCore.makePack(apps: [
+                .init(name: "A", startURL: "https://x.com:443/", shareSession: false),
+                .init(name: "B", startURL: "https://X.com", shareSession: false),
+            ], appVersion: "1") { return true }
+            return false
+        }())
+    } else { check("B-24 pack make", false) }
+
+    // A-22 conversation full-text search core
+    let cid1 = UUID(), cid2 = UUID(), cid3 = UUID()
+    let m1 = UUID(), m2 = UUID(), m3 = UUID(), m4 = UUID(), ma = UUID()
+    let docs: [AgentConversationSearchCore.Document] = [
+        .init(conversationID: cid1, title: "Meeting Notes", updatedAt: Date(timeIntervalSince1970: 100),
+              messages: [
+                .init(id: m1, role: "user", content: "First needle in live"),
+                .init(id: m2, role: "assistant", content: "Second needle in live"),
+                .init(id: m3, role: "user", content: "Third needle in live"),
+                .init(id: m4, role: "assistant", content: "Fourth needle in live"),
+              ]),
+        .init(conversationID: cid2, title: "Archive Only", updatedAt: Date(timeIntervalSince1970: 200),
+              messages: [], archived: [.init(id: ma, role: "assistant", content: "old needle archived")]),
+        .init(conversationID: cid3, title: "No Match", updatedAt: Date(timeIntervalSince1970: 300),
+              messages: [.init(id: UUID(), role: "user", content: "nothing here")]),
+    ]
+    if case .success(let out) = AgentConversationSearchCore.search(query: "needle", documents: docs) {
+        check("A-22 grouped hits/cap/archive",
+              out.results.count == 2
+              && out.results[0].conversationID == cid2
+              && out.results[0].hits.first?.matchKind == .archive
+              && out.results[0].hits.first?.messageID == ma
+              && out.results[1].conversationID == cid1
+              && out.results[1].messageHitCount == 4
+              && out.results[1].hits.count == 3
+              && out.results[1].hits.first?.messageID == m4
+              && out.results[1].hits.last?.messageID == m2)
+    } else { check("A-22 search", false) }
+    if case .success(let out) = AgentConversationSearchCore.search(query: "meeting", documents: docs) {
+        check("A-22 title hit", out.results.count == 1 && out.results[0].titleHit && out.results[0].messageHitCount == 0)
+    } else { check("A-22 title hit", false) }
+    check("A-22 query bounds", {
+        if case .failure(.queryTooShort) = AgentConversationSearchCore.search(query: "a", documents: docs) { return true }
+        return false
+    }() && {
+        let long = String(repeating: "a", count: 121)
+        if case .failure(.queryTooLong) = AgentConversationSearchCore.search(query: long, documents: docs) { return true }
+        return false
+    }())
+    if let snip = AgentConversationSearchCore.makeSnippet(content: String(repeating: "x", count: 100) + " needle " + String(repeating: "y", count: 100), query: "needle") {
+        let ns = snip.text as NSString
+        check("A-22 snippet range", snip.text.contains("needle")
+              && snip.range.lowerBound >= 0 && snip.range.upperBound <= ns.length
+              && ns.substring(with: NSRange(location: snip.range.lowerBound, length: snip.range.count)).lowercased() == "needle")
+    } else { check("A-22 snippet", false) }
+    if case .success(let out) = AgentConversationSearchCore.search(query: "cafe", documents: [
+        .init(conversationID: cid1, title: "x", updatedAt: Date(), messages: [.init(id: m1, role: "user", content: "visit Café today")])
+    ]) {
+        check("A-22 diacritic-insensitive", out.results.count == 1 && out.results[0].messageHitCount == 1)
+    } else { check("A-22 diacritic-insensitive", false) }
+
+    // F-21 task page ledger
+    let now = Date(timeIntervalSince1970: 1_000)
+    var ledger = TaskPageLedgerCore.Ledger(conversationID: cid1, updatedAt: now)
+    let tabAgent = UUID(), tabUser = UUID(), tabTake = UUID(), tabHand = UUID()
+    _ = TaskPageLedgerCore.noteAgentOpenedTab(&ledger, tabID: tabAgent, url: "https://a.com/path?token=secret#frag", at: now)
+    _ = TaskPageLedgerCore.noteAgentUsedExistingTab(&ledger, tabID: tabUser, url: "https://u.com/x", at: now)
+    _ = TaskPageLedgerCore.noteAgentOpenedTab(&ledger, tabID: tabTake, url: "https://t.com/1", at: now)
+    _ = TaskPageLedgerCore.noteAgentOpenedTab(&ledger, tabID: tabHand, url: "https://h.com/1", at: now)
+    _ = TaskPageLedgerCore.noteTakeover(&ledger, tabID: tabTake, url: "https://t.com/1", at: now)
+    _ = TaskPageLedgerCore.noteTakeover(&ledger, tabID: tabHand, url: "https://h.com/1", at: now)
+    check("F-21 sanitized URL / takeover state",
+          TaskPageLedgerCore.entry(for: tabAgent, in: ledger)?.lastURL == "https://a.com/path"
+          && TaskPageLedgerCore.entry(for: tabTake, in: ledger)?.state == .userTakeover
+          && TaskPageLedgerCore.entry(for: tabUser, in: ledger)?.owner == .user)
+    check("F-21 handback requires takeover", TaskPageLedgerCore.noteHandback(&ledger, tabID: tabHand, at: now)
+          && TaskPageLedgerCore.entry(for: tabHand, in: ledger)?.needsReobserve == true
+          && TaskPageLedgerCore.noteHandback(&ledger, tabID: tabAgent, at: now) == false)
+    let live = [
+        TaskPageLedgerCore.TabRef(id: tabAgent, title: "Agent", urlOriginPath: "https://a.com/path"),
+        TaskPageLedgerCore.TabRef(id: tabUser, title: "User", urlOriginPath: "https://u.com/x"),
+        TaskPageLedgerCore.TabRef(id: tabTake, title: "Take", urlOriginPath: "https://t.com/1"),
+        TaskPageLedgerCore.TabRef(id: tabHand, title: "Hand", urlOriginPath: "https://h.com/1"),
+    ]
+    var plan = TaskPageLedgerCore.finishPlan(ledger: ledger, liveTabs: live, keep: [], now: now)
+    check("F-21 finish plan fail-safe",
+          plan.items.first(where: { $0.tabID == tabAgent })?.action == .close
+          && plan.items.first(where: { $0.tabID == tabUser })?.action == .keep
+          && plan.items.first(where: { $0.tabID == tabTake })?.action == .keep
+          && plan.items.first(where: { $0.tabID == tabHand })?.action == .keep
+          && plan.items.first(where: { $0.tabID == tabTake })?.reason == "taken-over"
+          && plan.items.first(where: { $0.tabID == tabHand })?.reason == "handed-back-needs-reobserve")
+    let keepPlan = TaskPageLedgerCore.finishPlan(ledger: ledger, liveTabs: live, keep: [tabAgent], now: now)
+    check("F-21 explicit keep", keepPlan.items.first(where: { $0.tabID == tabAgent })?.action == .keep)
+    check("F-21 plan current check", TaskPageLedgerCore.isPlanCurrent(plan, ledger: ledger, liveTabs: live))
+    TaskPageLedgerCore.noteObserved(&ledger, tabID: tabHand, at: now)
+    TaskPageLedgerCore.noteUserTouched(&ledger, tabID: tabAgent, at: now)
+    let plan2 = TaskPageLedgerCore.finishPlan(ledger: ledger, liveTabs: live, keep: [], now: now)
+    check("F-21 userTouched never closes; observed clears handback",
+          plan2.items.first(where: { $0.tabID == tabAgent })?.reason == "user-touched"
+          && plan2.items.first(where: { $0.tabID == tabHand })?.action == .close)
+    check("F-21 stale plan detected", !TaskPageLedgerCore.isPlanCurrent(plan, ledger: ledger, liveTabs: live))
+    var applyLedger = ledger
+    TaskPageLedgerCore.applyFinish(plan, to: &applyLedger, closedIDs: [tabAgent], now: now)
+    check("F-21 apply finish marks closed/kept",
+          TaskPageLedgerCore.entry(for: tabAgent, in: applyLedger)?.state == .finished
+          && TaskPageLedgerCore.entry(for: tabUser, in: applyLedger)?.keepOnFinish == true)
+    var orphan = TaskPageLedgerCore.Ledger(conversationID: cid1)
+    _ = TaskPageLedgerCore.noteAgentOpenedTab(&orphan, tabID: tabAgent, url: "https://a.com", at: now)
+    TaskPageLedgerCore.markOrphaned(&orphan, liveTabIDs: [], at: now)
+    check("F-21 orphan never closes / codable legacy",
+          TaskPageLedgerCore.finishPlan(ledger: orphan, liveTabs: live, now: now).items.first?.action == .orphaned
+          && TaskPageLedgerCore.decode(Data("{\"conversationID\":\"\(cid1.uuidString)\",\"entries\":[{\"tabID\":\"\(tabAgent.uuidString)\",\"owner\":\"agent\",\"state\":\"active\",\"openedByAgent\":true}]}".utf8)) != nil)
+
+    // W-23 DST report
+    let dstStart = v0951UTC(2027, 3, 10)
+    if case .success(let rep) = ScheduleDSTCore.report(rule: .daily(hour: 2, minute: 30),
+                                                        timeZone: "America/New_York",
+                                                        after: dstStart, windowDays: 365, now: dstStart) {
+        let mar14 = rep.occurrences.first(where: { $0.requestedLocal.hasPrefix("2027-03-14") })
+        let mar15 = rep.occurrences.first(where: { $0.requestedLocal.hasPrefix("2027-03-15") })
+        check("W-23 gap-shifted + carry-over",
+              rep.riskLevel == .high && mar14?.classification == .gapShifted
+              && mar14?.deltaMinutes == 60 && mar14?.actualLocal.hasSuffix("03:30") == true
+              && mar15?.classification == .gapShifted && mar15?.deltaMinutes == 60
+              && !rep.transitions.isEmpty)
+    } else { check("W-23 DST report", false) }
+    let dstEnd = v0951UTC(2027, 11, 1)
+    if case .success(let rep) = ScheduleDSTCore.report(rule: .daily(hour: 1, minute: 30),
+                                                        timeZone: "America/New_York",
+                                                        after: dstEnd, windowDays: 60, now: dstEnd) {
+        let nov7 = rep.occurrences.first(where: { $0.requestedLocal.hasPrefix("2027-11-07") })
+        check("W-23 ambiguous classification", nov7?.classification == .ambiguousFirst || nov7?.classification == .ambiguousSecond)
+    } else { check("W-23 ambiguous", false) }
+    if case .success(let rep) = ScheduleDSTCore.report(rule: .daily(hour: 9, minute: 0),
+                                                        timeZone: "Asia/Shanghai",
+                                                        after: dstStart, windowDays: 365, now: dstStart) {
+        check("W-23 no-DST zone", rep.riskLevel == .none && rep.transitions.isEmpty
+              && rep.occurrences.allSatisfy { $0.classification == .normal })
+    } else { check("W-23 no-DST zone", false) }
+    if case .success(let rep) = ScheduleDSTCore.report(rule: .everyMinutes(30),
+                                                        timeZone: "America/New_York",
+                                                        after: dstStart, windowDays: 30, now: dstStart) {
+        check("W-23 interval unaffected", rep.riskLevel == .none
+              && rep.occurrences.allSatisfy { $0.classification == .intervalUnaffected })
+    } else { check("W-23 interval unaffected", false) }
+    if case .success(let rep) = ScheduleDSTCore.report(rule: .daily(hour: 9, minute: 0),
+                                                        timeZone: "Bad/Zone",
+                                                        after: dstStart, windowDays: 30, now: dstStart) {
+        check("W-23 timezone fallback warning", rep.fallbackUsed && rep.warnings.contains("timezone-fallback"))
+    } else { check("W-23 timezone fallback warning", false) }
+    check("W-23 invalid days", {
+        if case .failure(.invalidDays) = ScheduleDSTCore.report(rule: .daily(hour: 9, minute: 0), timeZone: nil, after: dstStart, windowDays: 401) { return true }
+        return false
+    }())
+
+    // V-23 global Look library pack
+    let cubeText = TimelineCore.ColorLUT.cubeText(title: "T", dimension: 2, rgba: Array(repeating: 0.5, count: 32))
+    let cubeData = Data(cubeText.utf8)
+    let cubeSHA = VideoLookLibraryPackCore.sha256Hex(cubeData)
+    var gradeA = TimelineCore.ColorGrade(); gradeA.exposure = 0.5
+    var gradeLut = TimelineCore.ColorGrade(); gradeLut.lutPath = "/tmp/test-lut.cube"; gradeLut.lutIntensity = 0.8
+    let lookA = TimelineCore.ColorLook(name: "Warm", grade: gradeA)
+    let lookLut = TimelineCore.ColorLook(name: "LutOnly", grade: gradeLut)
+    if case .success(let built) = VideoLookLibraryPackCore.makePack(looks: [lookA, lookLut],
+                                                                    appVersion: "0.9.51",
+                                                                    lutData: ["/tmp/test-lut.cube": cubeData]) {
+        let (manifest, looks, lutData) = built
+        let looksData = VideoLookLibraryPackCore.encode(looks)!
+        let existing = [
+            VideoLookLibraryPackCore.ExistingLook(id: UUID(), name: "Warm", grade: VideoLookLibraryPackCore.filteredGrade(gradeA), lutSHA256: nil),
+        ]
+        if case .success(let preview) = VideoLookLibraryPackCore.makePreview(manifest: manifest, looksData: looksData, lutData: lutData, existing: existing) {
+            check("V-23 preview identical/new + lut valid",
+                  preview.counts.identical == 1 && preview.counts.new == 1
+                  && preview.counts.invalid == 0 && preview.capacityRemaining == 99
+                  && preview.entries[1].lutSHA256 == cubeSHA)
+            let applyPlan = VideoLookLibraryPackCore.makeApplyPlan(preview: preview, looks: looks, existing: existing, decisions: [:])
+            if case .success(let ap) = applyPlan {
+                check("V-23 apply plan", ap.added == 1 && ap.replaced == 0 && ap.lutSHAsToInstall == [cubeSHA])
+            } else { check("V-23 apply plan", false) }
+            let conflictExisting = [
+                VideoLookLibraryPackCore.ExistingLook(id: UUID(), name: "Warm", grade: TimelineCore.ColorGrade(), lutSHA256: nil),
+            ]
+            if case .success(let p2) = VideoLookLibraryPackCore.makePreview(manifest: manifest, looksData: looksData, lutData: lutData, existing: conflictExisting) {
+                let rename = VideoLookLibraryPackCore.makeApplyPlan(preview: p2, looks: looks, existing: conflictExisting, decisions: [0: "rename"])
+                let replace = VideoLookLibraryPackCore.makeApplyPlan(preview: p2, looks: looks, existing: conflictExisting, decisions: [0: "replace"])
+                check("V-23 conflict rename/replace", {
+                    if case .success(let x) = rename { return x.renamed == 1 && x.items[0].finalName == "Warm (2)" }
+                    return false
+                }() && {
+                    if case .success(let x) = replace { return x.replaced == 1 && x.items[0].existingID == conflictExisting[0].id }
+                    return false
+                }())
+            } else { check("V-23 conflict preview", false) }
+        } else { check("V-23 preview", false) }
+        let tamperedManifest = VideoLookLibraryPackCore.Manifest(schema: manifest.schema, createdAt: manifest.createdAt,
+                                                                 appVersion: manifest.appVersion, lookCount: manifest.lookCount,
+                                                                 looksSHA256: manifest.looksSHA256, luts: manifest.luts,
+                                                                 packHash: "deadbeef")
+        check("V-23 pack hash mismatch", {
+            if case .failure(.packHashMismatch) = VideoLookLibraryPackCore.makePreview(manifest: tamperedManifest, looksData: looksData, lutData: lutData, existing: []) { return true }
+            return false
+        }())
+        let badData = Data("not a cube".utf8)
+        check("V-23 invalid lut rejected", VideoLookLibraryPackCore.validateLut(data: badData, sha256: VideoLookLibraryPackCore.sha256Hex(badData), expectedBytes: badData.count) == .lutInvalid)
+        check("V-23 path traversal", VideoLookLibraryPackCore.validateLutFileName("../evil.cube", sha256: cubeSHA) == .pathTraversal)
+    } else { check("V-23 pack build", false) }
+
+    // I-22 batch watermark per-item override
+    let paramsBase = ImageWatermarkParams(kind: .text, text: "Base")
+    let item1 = ImageBatchWatermarkManifestCore.Item(sourceRelativePath: "a.jpg")
+    var manifest = ImageBatchWatermarkManifestCore.Manifest(folder: "/tmp/f", outputDir: "/tmp/out",
+                                                            operation: paramsBase, items: [item1], jobID: UUID())
+    let encoded = ImageBatchWatermarkManifestCore.encode(manifest)!
+    let encodedText = String(decoding: encoded, as: UTF8.self)
+        .replacingOccurrences(of: "\\/", with: "/")
+    check("I-22 v2 encode has override schema + no override field",
+          encodedText.contains("image-batch-watermark/2")
+          && !encodedText.contains("\"override\""))
+    let legacyData = Data(encodedText
+        .replacingOccurrences(of: "image-batch-watermark/2", with: "image-batch-watermark/1").utf8)
+    if let legacy = ImageBatchWatermarkManifestCore.decode(legacyData) {
+        check("I-22 v1 legacy decode override nil", legacy.items[0].override == nil
+              && legacy.schema == ImageBatchWatermarkManifestCore.schema)
+    } else { check("I-22 v1 legacy decode", false) }
+    let custom = ImageWatermarkParams(kind: .text, text: "Custom", opacity: 0.2)
+    check("I-22 set override validations", {
+        if case .failure(.invalidOverride) = ImageBatchWatermarkManifestCore.setOverride(itemID: item1.id, params: ImageWatermarkParams(kind: .text, text: ""), in: &manifest) { return true }
+        return false
+    }() && {
+        if case .success = ImageBatchWatermarkManifestCore.setOverride(itemID: item1.id, params: custom, in: &manifest) { return true }
+        return false
+    }())
+    check("I-22 effective params", manifest.items[0].override == custom
+          && ImageBatchWatermarkManifestCore.effectiveSource(for: manifest.items[0]) == "custom"
+          && ImageBatchWatermarkManifestCore.effectiveParams(for: manifest.items[0], manifest: manifest) == custom)
+    let decodedV2 = ImageBatchWatermarkManifestCore.decode(ImageBatchWatermarkManifestCore.encode(manifest)!)
+    check("I-22 v2 roundtrip", decodedV2?.items[0].override == custom)
+    if case .success(let affected) = ImageBatchWatermarkManifestCore.setBaseOperation(ImageWatermarkParams(kind: .text, text: "NewBase"), in: &manifest) {
+        check("I-22 base operation does not override custom", affected == 0
+              && manifest.operation.text == "NewBase" && manifest.items[0].override?.text == "Custom")
+    } else { check("I-22 base operation", false) }
+    manifest.items[0].state = .done
+    check("I-22 done item rejects override edit", {
+        if case .failure(.itemDone) = ImageBatchWatermarkManifestCore.clearOverride(itemID: item1.id, in: &manifest) { return true }
+        return false
+    }())
+    var invalidManifest = manifest
+    invalidManifest.items[0].state = .pending
+    invalidManifest.items[0].override = ImageWatermarkParams(kind: .image, imagePath: "/definitely/missing.png")
+    check("I-22 invalid override detected",
+          ImageBatchWatermarkManifestCore.overrideValidationCode(for: invalidManifest.items[0]) != nil)
+
+    // O-24 xlsx sheet protection parser
+    check("O-24 sheetProtection enabled variants",
+          XLSXSheetProtectionCore.isSheetProtected(sheetXML: "<worksheet><sheetProtection sheet=\"1\" objects=\"1\"/></worksheet>")
+          && XLSXSheetProtectionCore.isSheetProtected(sheetXML: "<worksheet><sheetProtection sheet='true'/></worksheet>")
+          && !XLSXSheetProtectionCore.isSheetProtected(sheetXML: "<worksheet><sheetProtection sheet=\"0\"/></worksheet>")
+          && !XLSXSheetProtectionCore.isSheetProtected(sheetXML: "<worksheet><sheetProtection/></worksheet>")
+          && !XLSXSheetProtectionCore.isSheetProtected(sheetXML: "<worksheet><sheetData/></worksheet>"))
+    if let sp = XLSXSheetProtectionCore.parseSheetProtection(sheetXML: "<worksheet><sheetProtection objects=\"true\" sheet=\"1\" password=\"ABCD\" scenarios=\"0\"/></worksheet>") {
+        check("O-24 attributes/password summary", sp.isEnabled && sp.objects == true && sp.scenarios == false
+              && sp.hasPassword && sp.rawAttributeNames.contains("sheet"))
+    } else { check("O-24 attributes", false) }
+    check("O-24 workbookProtection lockStructure",
+          XLSXSheetProtectionCore.isWorkbookStructureLocked(workbookXML: "<workbook><workbookProtection lockStructure=\"1\" workbookPassword=\"ABCD\"/></workbook>")
+          && !XLSXSheetProtectionCore.isWorkbookStructureLocked(workbookXML: "<workbook><workbookProtection lockStructure=\"false\"/></workbook>")
+          && XLSXSheetProtectionCore.parseWorkbookProtection(workbookXML: "<workbook><workbookProtection lockStructure=\"true\"/></workbook>")?.hasPassword == false)
+
+    // P-23 promotion calendar ICS import/compare
+    let ics = """
+    BEGIN:VCALENDAR\r
+    VERSION:2.0\r
+    BEGIN:VEVENT\r
+    UID:evt-1\r
+    DTSTART:20270301T140000Z\r
+    DTEND:20270301T150000Z\r
+    SUMMARY:Launch\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:evt-2\r
+    DTSTART:20270302T090000Z\r
+    DURATION:PT30M\r
+    SUMMARY:Folded\r
+      Title\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:evt-3\r
+    DTSTART;VALUE=DATE:20270303\r
+    SUMMARY:All Day\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:evt-4\r
+    DTSTART;TZID=America/New_York:20270304T090000\r
+    DTEND;TZID=America/New_York:20270304T100000\r
+    SUMMARY:NY Event\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:evt-5\r
+    DTSTART:20270305T090000Z\r
+    RRULE:FREQ=DAILY;COUNT=3\r
+    SUMMARY:Repeating\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:evt-6\r
+    DTSTART:20270305T250000Z\r
+    SUMMARY:Bad Date\r
+    END:VEVENT\r
+    END:VCALENDAR\r
+    """
+    let icsData = Data(ics.utf8)
+    var utcCal = Calendar(identifier: .gregorian); utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+    if case .success(let parsed) = PromotionCalendarICSImportCore.parse(data: icsData, calendar: utcCal) {
+        check("P-23 parse subset/fold/RRULE skip/invalid",
+              parsed.events.count == 4 && parsed.invalid.count == 1
+              && parsed.skippedRecurrence.count == 1
+              && parsed.events.contains(where: { $0.uid == "evt-2" && $0.summary == "Folded Title" && $0.end.timeIntervalSince($0.start) == 1800 })
+              && parsed.events.contains(where: { $0.uid == "evt-3" && $0.isAllDay })
+              && parsed.events.contains(where: { $0.uid == "evt-4" && $0.timeZoneID == "America/New_York" })
+              && parsed.invalid.first?.code == "event-invalid-date")
+        let localEntries = [
+            PromotionCalendar.Entry(id: "l1", date: v0951UTC(2027, 3, 1, 14, 30), kind: .draft, title: "Launch"),
+            PromotionCalendar.Entry(id: "l2", date: v0951UTC(2027, 3, 2, 10, 0), kind: .draft, title: "Other"),
+            PromotionCalendar.Entry(id: "l3", date: v0951UTC(2027, 3, 4, 9, 0), kind: .campaign, title: "Folded Title"),
+            PromotionCalendar.Entry(id: "l4", date: v0951UTC(2027, 3, 4, 14, 30), kind: .runbook, title: "Other Event"),
+        ]
+        let report = PromotionCalendarICSImportCore.report(parse: parsed, sourceName: "team.ics",
+                                                           localEntries: localEntries,
+                                                           now: dstStart, calendar: utcCal)
+        let matchedIDs = Set(report.matched.map { $0.event.uid })
+        let conflictKinds = Set(report.conflicts.compactMap { $0.conflictKind?.rawValue })
+        check("P-23 compare matrix",
+              matchedIDs == ["evt-1"]
+              && conflictKinds.contains("same-title-different-day")
+              && conflictKinds.contains("time-overlap")
+              && report.newEvents.contains(where: { $0.event.uid == "evt-3" })
+              && report.counts.parsed == 4 && report.counts.invalid == 1 && report.counts.skippedRecurrence == 1)
+        if let layer = PromotionCalendarICSImportCore.makeLayer(parse: parsed, sourceName: "team.ics", now: dstStart),
+           let data = PromotionCalendarICSImportCore.encodeLayer(layer),
+           let decoded = PromotionCalendarICSImportCore.decodeLayer(data) {
+            check("P-23 external layer roundtrip", decoded.events.count == 4
+                  && decoded.sourceName == "team.ics" && decoded.sourceSHA256 == parsed.sourceSHA256)
+        } else { check("P-23 external layer roundtrip", false) }
+    } else { check("P-23 parse", false) }
+    check("P-23 invalid ICS rejected", {
+        if case .failure(.invalidICS) = PromotionCalendarICSImportCore.parse(data: Data("not ics".utf8)) { return true }
+        return false
+    }())
+}
+
+func decodedAppsManifest(_ pack: WebAppPackCore.Pack, _ index: Int) -> WebAppPackCore.ManifestSnapshot? {
+    guard pack.apps.indices.contains(index) else { return nil }
+    return WebAppPackCore.sanitizeManifest(pack.apps[index].manifest, startURL: pack.apps[index].startURL).0
+}
+
+testV0951Core()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

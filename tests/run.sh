@@ -875,6 +875,13 @@ SOURCES=(
   apps/macos/Desire/Features/Office/XLSXFormulaRewriteCore.swift
   apps/macos/Desire/Features/Agent/ActionPlanPreviewCore.swift
   apps/macos/Desire/Features/Agent/PageSnapshotContractCore.swift
+  apps/macos/Desire/Features/WebApps/WebAppPackCore.swift
+  apps/macos/Desire/Features/Agent/AgentConversationSearchCore.swift
+  apps/macos/Desire/Features/Agent/TaskPageLedgerCore.swift
+  apps/macos/Desire/Features/Workflows/ScheduleDSTCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoLookLibraryPackCore.swift
+  apps/macos/Desire/Features/Office/XLSXSheetProtectionCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionCalendarICSImportCore.swift
   tests/api_debug_harness.swift
   tests/main.swift
 )

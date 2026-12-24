@@ -130,6 +130,9 @@ enum BrowserImportService {
                 result.bookmarks = profile.source == .safari
                     ? try SafariBookmarksParser.parse(plist: data)
                     : try ChromiumBookmarksParser.parse(data: data)
+                if profile.source == .safari {
+                    result.readingList = SafariBookmarksParser.parseReadingList(plist: data)
+                }
             } catch {
                 result.warnings.append(error.localizedDescription)
             }
@@ -200,7 +203,9 @@ enum BrowserImportService {
                         includeSettings: Bool,
                         settings: Settings,
                         bookmarkStore: BookmarkStore,
-                        historyStore: HistoryStore) -> BrowserImportReport {
+                        historyStore: HistoryStore,
+                        readingListStore: ReadingListStore? = nil,
+                        includeReadingList: Bool = false) -> BrowserImportReport {
         var report = BrowserImportReport()
         report.warnings = preview.warnings
 
@@ -216,6 +221,22 @@ enum BrowserImportService {
             let outcome = historyStore.mergeImported(preview.history)
             report.historyImported = outcome.added
             report.historySkipped = outcome.skipped
+        }
+
+        if includeReadingList, !preview.readingList.isEmpty {
+            // v0.9.52 B-25：Safari Reading List 进入阅读列表（按 URL 去重），不进书签树。
+            if let readingListStore {
+                for entry in preview.readingList {
+                    if readingListStore.items.contains(where: { $0.url == entry.url }) {
+                        report.readingListSkipped += 1
+                        continue
+                    }
+                    readingListStore.add(title: entry.title, url: entry.url)
+                    report.readingListImported += 1
+                }
+            } else {
+                report.readingListSkipped += preview.readingList.count
+            }
         }
 
         if includeSettings {

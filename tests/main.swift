@@ -47357,7 +47357,393 @@ func decodedAppsManifest(_ pack: WebAppPackCore.Pack, _ index: Int) -> WebAppPac
     return WebAppPackCore.sanitizeManifest(pack.apps[index].manifest, startURL: pack.apps[index].startURL).0
 }
 
+
+func testV0952Core() {
+    // B-25 Reading List portable pack
+    let rl1 = ReadingListPortableCore.Entry(
+        title: "Design Systems", url: "https://example.com/design?id=1#frag",
+        savedDate: Date(timeIntervalSince1970: 1_700_000_000), isRead: false,
+        summary: "Reading notes", tags: ["work", "design", "Work"])
+    let rl2 = ReadingListPortableCore.Entry(
+        title: "", url: "https://Example.COM:443/guide", isRead: true, tags: [])
+    if case .success(let pack) = ReadingListPortableCore.makePack(items: [rl1, rl2], appVersion: "0.9.52") {
+        check("B-25 pack sanitizes title/tags/urlHash",
+              pack.items[0].tags == ["work", "design"]
+              && pack.items[1].title == "example.com"
+              && pack.items[0].urlHash == ReadingListPortableCore.sha256Hex(Data("https://example.com/design?id=1".utf8))
+              && pack.items[0].urlHash != pack.items[1].urlHash)
+        let data = ReadingListPortableCore.encode(pack)!
+        check("B-25 JSON roundtrip", {
+            if case .success(let decoded) = ReadingListPortableCore.decode(data: data) {
+                return decoded.items == pack.items && decoded.count == 2
+            }
+            return false
+        }())
+        let text = String(decoding: data, as: UTF8.self)
+        check("B-25 excluded fields absent", !text.contains("cachedFile") && !text.contains("progressAt")
+              && !text.contains("webarchive"))
+        // HTML roundtrip
+        let html = ReadingListPortableCore.encodeHTML(pack.items)
+        let parsed = ReadingListPortableCore.parseHTML(html)
+        check("B-25 HTML roundtrip", parsed.count == 2
+              && parsed[0].title == "Design Systems"
+              && parsed[0].tags == ["work", "design"]
+              && parsed[0].isRead == false && parsed[0].savedDate?.timeIntervalSince1970 == 1_700_000_000
+              && parsed[0].summary == "Reading notes"
+              && parsed[1].isRead && parsed[1].url == "https://Example.COM:443/guide")
+        let tampered = Data(text.replacingOccurrences(of: "Design Systems", with: "Design Systemz").utf8)
+        check("B-25 checksum mismatch", {
+            if case .failure(.checksumMismatch) = ReadingListPortableCore.decode(data: tampered) { return true }
+            return false
+        }())
+        check("B-25 rejects bad entries", {
+            if case .failure(.urlCredentials) = ReadingListPortableCore.makePack(items: [
+                .init(title: "X", url: "https://u:p@x.com")
+            ], appVersion: "1") { return true }
+            return false
+        }() && {
+            if case .failure(.invalidURL) = ReadingListPortableCore.makePack(items: [
+                .init(title: "X", url: "javascript:alert(1)")
+            ], appVersion: "1") { return true }
+            return false
+        }() && {
+            if case .failure(.duplicateInPack) = ReadingListPortableCore.makePack(items: [
+                .init(title: "A", url: "https://x.com:443/"),
+                .init(title: "B", url: "https://X.com/#f"),
+            ], appVersion: "1") { return true }
+            return false
+        }())
+        let existing: [ReadingListPortableCore.ExistingItem] = [
+            .init(id: UUID(), title: "Design Systems", url: "https://example.com/design?id=1",
+                  isRead: true, summary: "Reading notes", tags: ["work", "design"]),
+            .init(id: UUID(), title: "Old Guide", url: "https://example.com/guide",
+                  isRead: false, summary: "old", tags: ["old"]),
+        ]
+        let plan = ReadingListPortableCore.makePlan(pack: pack, packHash: "hash", existing: existing)
+        check("B-25 plan duplicate/conflict",
+              plan.counts.duplicate == 1 && plan.counts.conflict == 1
+              && plan.entries[0].status == .duplicate
+              && plan.entries[1].status == .conflict
+              && plan.entries[1].differences.contains("title")
+              && plan.entries[1].differences.contains("summary")
+              && plan.entries[1].differences.contains("tags"))
+        if case .success(let updates) = ReadingListPortableCore.updates(plan: plan, pack: pack, resolutions: [1: .replace]) {
+            check("B-25 replace plan", updates.count == 1 && updates[0].action == "replace"
+                  && updates[0].existingID == existing[1].id)
+        } else { check("B-25 replace plan", false) }
+        let planNew = ReadingListPortableCore.makePlan(pack: pack, packHash: "h", existing: [])
+        if case .success(let adds) = ReadingListPortableCore.updates(plan: planNew, pack: pack, resolutions: [:]) {
+            check("B-25 add plan", adds.count == 2 && adds.allSatisfy { $0.action == "add" })
+        } else { check("B-25 add plan", false) }
+    } else { check("B-25 pack make", false) }
+    check("B-25 empty pack rejected", {
+        if case .failure(.emptyPack) = ReadingListPortableCore.makePack(items: [], appVersion: "1") { return true }
+        return false
+    }())
+
+    // A-23 Skill gate
+    let d1 = SkillGateCore.normalized([" old ", "old", "", "beta", "  beta  ", "alpha"])
+    check("A-23 normalize", d1 == ["old", "beta", "alpha"])
+    check("A-23 prune", SkillGateCore.prune(disabled: d1, existing: ["old", "alpha", "new"]) == ["old", "alpha"])
+    let part = SkillGateCore.partition(names: ["a", "b", "c"], disabled: ["b"])
+    check("A-23 partition", part.enabled == ["a", "c"] && part.disabled == ["b"])
+    check("A-23 blocked", SkillGateCore.isBlocked("b", disabled: ["b"]) && !SkillGateCore.isBlocked("a", disabled: ["b"]))
+    check("A-23 fingerprint stable", SkillGateCore.fingerprint(disabled: ["b", "a"]) == SkillGateCore.fingerprint(disabled: ["a", "b"])
+          && SkillGateCore.fingerprint(disabled: ["a"]) != SkillGateCore.fingerprint(disabled: ["a", "b"]))
+    check("A-23 empty fingerprint", SkillGateCore.fingerprint(disabled: []).count == 16)
+
+    // F-23 DPP draft-to-draft diff
+    let protoA = "{\"views\":{\"list\":{\"item\":\".card\",\"fields\":{\"title\":\".title\"}}},\"signals\":{\"ready\":\".ready\"},\"actions\":[{\"name\":\"refresh\",\"effects\":\"local\",\"run\":\"[{\\\"click\\\":\\\".refresh\\\"}]\"}]}"
+    let protoB = "{\"views\":{\"list\":{\"item\":\".card\",\"fields\":{\"title\":\".headline\"}}},\"signals\":{\"ready\":\".ready\"},\"actions\":[{\"name\":\"refresh\",\"effects\":\"local\",\"run\":\"[{\\\"click\\\":\\\".refresh\\\"}]\"},{\"name\":\"opsCompose\",\"effects\":\"local\",\"run\":\"[{\\\"click\\\":\\\".compose\\\"}]\"}]}"
+    let draftA = DPPStudioDraftCore.make(baseName: "demo", initialHost: "a.example", baseFingerprint: nil,
+                                         name: "demo", hostsRaw: "a.example", pathPrefixesRaw: "/a",
+                                         notes: "", protocolText: protoA, downloadEnabled: false, downloadText: "",
+                                         now: Date(timeIntervalSince1970: 100))
+    let draftB = DPPStudioDraftCore.make(baseName: "demo", initialHost: "a.example", baseFingerprint: nil,
+                                         name: "demo", hostsRaw: "a.example,b.example", pathPrefixesRaw: "/a",
+                                         notes: "", protocolText: protoB, downloadEnabled: false, downloadText: "",
+                                         now: Date(timeIntervalSince1970: 200))
+    let dd = DPPStudioDraftCore.draftToDraftDiff(a: draftA, b: draftB)
+    check("F-23 draft-to-draft diff", !dd.protocolUnreadable
+          && dd.report?.hosts.added == ["b.example"]
+          && dd.report?.actions.added == ["opsCompose"]
+          && dd.changeSummary.contains("+1 host")
+          && dd.changeSummary.contains("+1 action")
+          && dd.aKey == draftA.key && dd.bKey == draftB.key)
+    let same = DPPStudioDraftCore.draftToDraftDiff(a: draftA, b: draftA)
+    check("F-23 same draft empty diff", same.changeSummary.isEmpty && !same.protocolUnreadable)
+    let badDraft = DPPStudioDraftCore.make(baseName: "bad", initialHost: "x.example", baseFingerprint: nil,
+                                           name: "bad", hostsRaw: "x.example", pathPrefixesRaw: "",
+                                           notes: "", protocolText: "{not json", downloadEnabled: false, downloadText: "",
+                                           now: Date(timeIntervalSince1970: 1))
+    let bad = DPPStudioDraftCore.draftToDraftDiff(a: draftA, b: badDraft)
+    check("F-23 unreadable protocol flagged", bad.protocolUnreadable && bad.protocolIssues.count == 1
+          && bad.report == nil && bad.riskFlags.isEmpty)
+
+    // W-24 task edit core
+    let tID = UUID(), otherID = UUID()
+    let nodes = [
+        TaskEditCore.Node(id: tID, name: "collect", dependsOn: [], chainTo: nil),
+        TaskEditCore.Node(id: otherID, name: "report", dependsOn: ["collect"], chainTo: nil),
+    ]
+    check("W-24 recurrence validation",
+          TaskEditCore.validRecurrence(.init(kind: .daily, hour: 9, minute: 0)) == nil
+          && TaskEditCore.validRecurrence(.init(kind: .daily, hour: 24, minute: 0)) != nil
+          && TaskEditCore.validRecurrence(.init(kind: .weekly, hour: 9, minute: 30, weekday: 7)) == nil
+          && TaskEditCore.validRecurrence(.init(kind: .weekly, hour: 9, minute: 0, weekday: 0)) != nil
+          && TaskEditCore.validRecurrence(.init(kind: .monthly, hour: 0, minute: 0, day: 28)) == nil
+          && TaskEditCore.validRecurrence(.init(kind: .monthly, hour: 0, minute: 0, day: 29)) != nil
+          && TaskEditCore.validRecurrence(.init(kind: .everyMinutes, minutes: 5)) == nil
+          && TaskEditCore.validRecurrence(.init(kind: .once, onceAt: Date().addingTimeInterval(3600))) == nil
+          && TaskEditCore.validRecurrence(.init(kind: .once, onceAt: Date().addingTimeInterval(-3600))) != nil)
+    check("W-24 rename conflict/invalid",
+          TaskEditCore.validateRename(taskID: tID, oldName: "collect", newName: "report", nodes: nodes) == .nameConflict
+          && TaskEditCore.validateRename(taskID: tID, oldName: "collect", newName: "  ", nodes: nodes) == .invalidName
+          && TaskEditCore.validateRename(taskID: tID, oldName: "collect", newName: "collect2", nodes: nodes) == nil)
+    if case .success(let rw) = TaskEditCore.rewriteReferencesForRename(taskID: tID, oldName: "collect", newName: "gather", nodes: nodes) {
+        check("W-24 rename rewrites references", rw.changedCount == 1
+              && rw.chainToByID[tID] == nil
+              && rw.dependsOnByID[otherID] == .some(["gather"]))
+    } else { check("W-24 rename rewrites references", false) }
+    let loopNodes = [
+        TaskEditCore.Node(id: tID, name: "a", dependsOn: ["b"], chainTo: nil),
+        TaskEditCore.Node(id: otherID, name: "b", dependsOn: ["a"], chainTo: nil),
+    ]
+    check("W-24 rename loop rejected", {
+        if case .failure(.graphInvalid) = TaskEditCore.rewriteReferencesForRename(taskID: tID, oldName: "a", newName: "c", nodes: loopNodes) { return true }
+        return false
+    }())
+    let sameTrigger = TaskEditCore.mergeTrigger(existing: ("webhook", "tok", "sec"), incomingKind: "webhook",
+                                                 incomingValue: "", requireSignature: true, signingSecretInput: "",
+                                                 requireTimestamp: true)
+    check("W-24 trigger same-kind keeps secret/token",
+          sameTrigger.needsNewToken == false && sameTrigger.clearSigning == false
+          && sameTrigger.trigger?.signingSecret == nil && sameTrigger.trigger?.kind == "webhook")
+    let switchTrigger = TaskEditCore.mergeTrigger(existing: ("webhook", "tok", "sec"), incomingKind: "feed",
+                                                   incomingValue: "https://x/rss", requireSignature: false,
+                                                   signingSecretInput: nil, requireTimestamp: nil)
+    check("W-24 trigger kind switch clears signing",
+          switchTrigger.needsNewToken == false && switchTrigger.clearSigning == true
+          && switchTrigger.trigger?.kind == "feed" && switchTrigger.trigger?.signingSecret == nil)
+    let cleared = TaskEditCore.mergeTrigger(existing: ("webhook", "tok", "sec"), incomingKind: nil,
+                                             incomingValue: "", requireSignature: false,
+                                             signingSecretInput: nil, requireTimestamp: nil)
+    check("W-24 trigger clear", cleared.trigger == nil && cleared.clearSigning == true)
+    let newWebhook = TaskEditCore.mergeTrigger(existing: nil, incomingKind: "webhook", incomingValue: "",
+                                                requireSignature: true, signingSecretInput: String(repeating: "ab", count: 16),
+                                                requireTimestamp: true)
+    check("W-24 new webhook needs token + input secret",
+          newWebhook.needsNewToken && newWebhook.trigger?.signingSecret == String(repeating: "ab", count: 16))
+
+    // V-24 Video draft index
+    let session = UUID()
+    let key = VideoDraftIndexCore.sessionKey(sessionID: session)
+    let hash = VideoDraftIndexCore.keyHash(for: key)
+    check("V-24 key hash stable/valid", hash.count == 16 && VideoDraftIndexCore.validKeyHash(hash)
+          && hash == VideoDraftIndexCore.keyHash(for: key)
+          && VideoDraftIndexCore.isUntitledKey(key) && VideoDraftIndexCore.isUntitledKey("untitled")
+          && !VideoDraftIndexCore.isUntitledKey("/tmp/a.dtl"))
+    let e1 = VideoDraftIndexCore.makeEntry(sourceKey: key, title: "My Draft", projectPath: nil,
+                                           modified: Date(timeIntervalSince1970: 10), bytes: 100)
+    let e2 = VideoDraftIndexCore.makeEntry(sourceKey: key, title: "My Draft v2", projectPath: nil,
+                                           modified: Date(timeIntervalSince1970: 20), bytes: 120)
+    let merged = VideoDraftIndexCore.merged([e1], adding: e2)
+    check("V-24 index merge replaces same key", merged.count == 1 && merged[0].title == "My Draft v2" && merged[0].bytes == 120)
+    if let data = VideoDraftIndexCore.encode(VideoDraftIndexCore.IndexFile(entries: merged)),
+       let decoded = VideoDraftIndexCore.decode(data) {
+        check("V-24 index roundtrip", decoded.entries == merged)
+    } else { check("V-24 index roundtrip", false) }
+    check("V-24 corrupt index rejected", VideoDraftIndexCore.decode(Data("not json".utf8)) == nil)
+    let projectKey = "/tmp/promo.dtl"
+    let projectHash = VideoDraftIndexCore.keyHash(for: projectKey)
+    let listed = VideoDraftIndexCore.buildList(
+        scanned: [(hash, Date(timeIntervalSince1970: 20), 120, false),
+                  (projectHash, Date(timeIntervalSince1970: 30), 500, false),
+                  ("00000000000000ff", Date(timeIntervalSince1970: 40), 10, true)],
+        index: [merged[0], VideoDraftIndexCore.makeEntry(sourceKey: projectKey, title: "Promo", projectPath: projectKey,
+                                                         modified: Date(timeIntervalSince1970: 30), bytes: 500)],
+        currentKeyHash: hash)
+    check("V-24 buildList order/current/corrupt",
+          listed.count == 3 && listed[0].corrupt && listed[1].keyHash == projectHash
+          && listed[2].keyHash == hash && listed[2].isCurrent && listed[2].title == "My Draft v2"
+          && listed[1].projectPath == projectKey)
+
+    // I-23 batch edit manifest v2 overrides + resume
+    let opBase = ImageBatchEditManifestCore.Operation(format: "jpeg", quality: 0.9, longEdge: nil, cutout: false)
+    let itemA = ImageBatchEditManifestCore.Item(sourceRelativePath: "a.jpg")
+    var itemB = ImageBatchEditManifestCore.Item(sourceRelativePath: "b.jpg")
+    let manifestV2 = ImageBatchEditManifestCore.Manifest(
+        batchID: UUID(), folder: "/tmp", outputDirName: "Edited", operation: opBase,
+        createdAt: Date(), updatedAt: Date(), items: [itemA, itemB])
+    check("I-23 v2 defaults", manifestV2.version == 2 && manifestV2.items[0].override == nil)
+    if let data = try? JSONEncoder().encode(manifestV2) {
+        var obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        obj?["version"] = 1
+        let v1Data = try! JSONSerialization.data(withJSONObject: obj!)
+        if let decoded = try? JSONDecoder().decode(ImageBatchEditManifestCore.Manifest.self, from: v1Data) {
+            check("I-23 v1 manifest decodes as v2", decoded.version == 2 && decoded.items.count == 2
+                  && decoded.items[0].override == nil
+                  && ImageBatchEditManifestCore.validate(decoded) == nil)
+        } else { check("I-23 v1 manifest decodes as v2", false) }
+    } else { check("I-23 v1 manifest decodes as v2", false) }
+    var m = manifestV2
+    let pngOverride = ImageBatchEditManifestCore.Operation(format: "png", quality: 1, longEdge: 1600, cutout: true)
+    switch ImageBatchEditManifestCore.setOverride(itemID: itemB.id, operation: pngOverride, in: &m) {
+    case .success:
+        check("I-23 setOverride", m.items[1].override == pngOverride
+              && ImageBatchEditManifestCore.effectiveSource(for: m.items[1]) == "custom"
+              && ImageBatchEditManifestCore.effectiveSource(for: m.items[0]) == "batch"
+              && ImageBatchEditManifestCore.effectiveOperation(for: m.items[1], manifest: m) == pngOverride)
+    case .failure(let f): check("I-23 setOverride", false); _ = f }
+    check("I-23 invalid override rejected", {
+        let bad = ImageBatchEditManifestCore.Operation(format: "jpeg", quality: 0.5, cutout: true)
+        if case .failure(.invalidOverride("invalid-cutout-format")) = ImageBatchEditManifestCore.setOverride(itemID: itemB.id, operation: bad, in: &m) { return true }
+        return false
+    }() && ImageBatchEditManifestCore.overrideValidationCode(ImageBatchEditManifestCore.Operation(format: "bmp", quality: 0.5)) == "invalid-format"
+      && ImageBatchEditManifestCore.overrideValidationCode(ImageBatchEditManifestCore.Operation(format: "png", quality: 2)) == "invalid-quality"
+      && ImageBatchEditManifestCore.overrideValidationCode(ImageBatchEditManifestCore.Operation(format: "png", quality: 0.5, longEdge: 5)) == "invalid-long-edge")
+    // invalid override kept in manifest fails runtime via validation code; effective returns raw override
+    m.items[1].override = ImageBatchEditManifestCore.Operation(format: "jpeg", quality: 0.5, cutout: true)
+    check("I-23 invalid override detectable on item",
+          ImageBatchEditManifestCore.overrideValidationCode(ImageBatchEditManifestCore.effectiveOperation(for: m.items[1], manifest: m)) == "invalid-cutout-format")
+    var resumeM = manifestV2
+    resumeM.items[0].state = .done; resumeM.items[0].outputRelativePath = "Edited/a.jpg"
+    resumeM.items[1].state = .cancelled; resumeM.items[1].errorCode = .cancelled
+    let itemC = ImageBatchEditManifestCore.Item(sourceRelativePath: "c.jpg", state: .failed, errorCode: .loadFailed)
+    resumeM.items.append(itemC)
+    check("I-23 resumeIndices only cancelled/pending",
+          ImageBatchEditManifestCore.resumeIndices(resumeM) == [1]
+          && ImageBatchEditManifestCore.retryIndices(resumeM) == [2])
+    // done item rejects override edits
+    check("I-23 done item rejects edits", {
+        if case .failure(.itemDone) = ImageBatchEditManifestCore.setOverride(itemID: resumeM.items[0].id, operation: pngOverride, in: &resumeM) { return true }
+        return false
+    }() && {
+        if case .failure(.itemNotFound) = ImageBatchEditManifestCore.clearOverride(itemID: UUID(), in: &resumeM) { return true }
+        return false
+    }())
+    check("I-23 clearAll/setBase respects done", {
+        var copy = manifestV2
+        copy.items[0].state = .done; copy.items[0].outputRelativePath = "Edited/a.jpg"
+        _ = ImageBatchEditManifestCore.setOverride(itemID: copy.items[1].id, operation: pngOverride, in: &copy)
+        let cleared = ImageBatchEditManifestCore.clearAllOverrides(in: &copy)
+        let affected = try? ImageBatchEditManifestCore.setBaseOperation(
+            ImageBatchEditManifestCore.Operation(format: "png", quality: 0.8), in: &copy).get()
+        return cleared == 1 && copy.items[1].override == nil && affected == 1 && copy.operation.format == "png"
+    }())
+
+    // O-25 XLSX delete worksheet reference rewrite -> #REF!
+    func delRef(_ formula: String, _ deleted: String) -> (String, Int) {
+        var count = 0
+        let out = (try? XLSXFormulaRewriteCore.rewriteDeleteFormula(formula, deletedName: deleted, rewrittenCount: &count)) ?? "ERR"
+        return (out, count)
+    }
+    let del1 = delRef("RawData!A1+1", "RawData")
+    check("O-25 single cell -> #REF!", del1.0 == "#REF!+1" && del1.1 == 1)
+    let del2 = delRef("SUM(RawData!A1:B2)", "RawData")
+    check("O-25 range -> #REF!", del2.0 == "SUM(#REF!)" && del2.1 == 1)
+    let del3 = delRef("'Raw Data'!A1", "Raw Data")
+    check("O-25 quoted sheet -> #REF!", del3.0 == "#REF!" && del3.1 == 1)
+    let del4 = delRef("rawdata!A1", "RawData")
+    check("O-25 case-insensitive -> #REF!", del4.0 == "#REF!" && del4.1 == 1)
+    let del5 = delRef("\"RawData!A1\"&RawData!B2", "RawData")
+    check("O-25 string literal untouched", del5.0 == "\"RawData!A1\"&#REF!" && del5.1 == 1)
+    let del6 = delRef("[Book.xlsx]RawData!A1", "RawData")
+    check("O-25 external reference untouched", del6.0 == "[Book.xlsx]RawData!A1" && del6.1 == 0)
+    let del7 = delRef("Keep!A1+RawData!C3*2", "RawData")
+    check("O-25 other sheet untouched", del7.0 == "Keep!A1+#REF!*2" && del7.1 == 1)
+    let del8 = delRef("Sheet1:RawData!A1", "RawData")
+    check("O-25 3D range -> #REF!", del8.0 == "#REF!" && del8.1 == 1)
+    let del9 = delRef("#REF!+RawData!A1", "RawData")
+    check("O-25 existing #REF! untouched", del9.0 == "#REF!+#REF!" && del9.1 == 1)
+    check("O-25 unterminated string rejected", {
+        var c = 0
+        do {
+            _ = try XLSXFormulaRewriteCore.rewriteDeleteFormula("\"unterminated", deletedName: "X", rewrittenCount: &c)
+            return false
+        } catch let f as XLSXFormulaRewriteCore.Failure {
+            if case .formulaSyntax = f { return true }
+            return false
+        } catch { return false }
+    }())
+    // workbook-level rewrite: sheet formula + definedName + table; chart fail-closed
+    let wbXML = "<workbook><definedNames><definedName name=\"Total\">RawData!A1</definedName></definedNames></workbook>"
+    let sheetXML = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><f>RawData!B2</f></c><c r=\"B1\"><f>SUM(RawData!A1:A3)</f></c></row></sheetData></worksheet>"
+    let tableXML = "<table><calculatedColumnFormula>RawData!A1</calculatedColumnFormula></table>"
+    if let plan = try? XLSXFormulaRewriteCore.rewriteDelete(
+        workbookXML: wbXML, sheetParts: ["xl/worksheets/sheet1.xml": sheetXML],
+        tableParts: ["xl/tables/table1.xml": tableXML], otherParts: [:], deletedName: "RawData") {
+        check("O-25 rewriteDelete parts/stats",
+              plan.stats.rewrittenReferences == 4
+              && plan.stats.definedNames == 1 && plan.stats.tableFormulas == 1
+              && plan.workbookXML.contains(">#REF!<")
+              && plan.rewrittenParts["xl/worksheets/sheet1.xml"]?.contains("<f>#REF!</f>") == true
+              && plan.rewrittenParts["xl/worksheets/sheet1.xml"]?.contains("<f>SUM(#REF!)</f>") == true
+              && plan.rewrittenParts["xl/tables/table1.xml"]?.contains(">#REF!<") == true)
+    } else { check("O-25 rewriteDelete parts/stats", false) }
+    let chartXML = "<chart><f>RawData!A1</f></chart>"
+    check("O-25 chart carrier fail-closed", {
+        do {
+            _ = try XLSXFormulaRewriteCore.rewriteDelete(workbookXML: wbXML, sheetParts: [:], tableParts: [:],
+                                                         otherParts: ["xl/charts/chart1.xml": chartXML], deletedName: "RawData")
+            return false
+        } catch let f as XLSXFormulaRewriteCore.Failure {
+            if case .formulaUnsupported = f { return true }
+            return false
+        } catch { return false }
+    }())
+    let preview = XLSXFormulaRewriteCore.previewDelete(workbookXML: wbXML, sheetParts: ["xl/worksheets/sheet1.xml": sheetXML],
+                                                       tableParts: ["xl/tables/table1.xml": tableXML], otherParts: [:], deletedName: "RawData")
+    check("O-25 previewDelete stats", preview.unsupported == nil && preview.referenceCount == 4 && preview.referencingParts.count == 3)
+    let previewChart = XLSXFormulaRewriteCore.previewDelete(workbookXML: wbXML, sheetParts: [:], tableParts: [:],
+                                                            otherParts: ["xl/charts/chart1.xml": chartXML], deletedName: "RawData")
+    check("O-25 previewDelete unsupported", previewChart.unsupported != nil && previewChart.referenceCount == 0)
+    // rewriteRename still works (regression)
+    var renameCount = 0
+    let rn = (try? XLSXFormulaRewriteCore.rewriteFormula("Alpha!A1+Alpha!B2", oldName: "Alpha", newName: "Renamed", rewrittenCount: &renameCount)) ?? "ERR"
+    check("O-25 old rename unaffected", rn == "'Renamed'!A1+'Renamed'!B2" && renameCount == 2)
+
+    // P-24 promotion account health store core
+    let accA = UUID(), accB = UUID()
+    let t1 = Date(timeIntervalSince1970: 1000), t2 = Date(timeIntervalSince1970: 2000)
+    let h1 = PromotionAccountHealthStoreCore.Record(accountID: accA, host: "x.com", state: "ready",
+                                                    detail: "Account view returned 3 item(s)",
+                                                    contextMode: "account", bindingHashPrefix: "abc123", checkedAt: t1)
+    let h2 = PromotionAccountHealthStoreCore.Record(accountID: accA, host: "x.com", state: "loginRequired",
+                                                    detail: "Login", code: "login", checkedAt: t2)
+    let h3 = PromotionAccountHealthStoreCore.Record(accountID: accB, host: "x.com", state: "ready", checkedAt: t1)
+    var recs = PromotionAccountHealthStoreCore.merge(existing: [], incoming: h1)
+    recs = PromotionAccountHealthStoreCore.merge(existing: recs, incoming: h2)
+    recs = PromotionAccountHealthStoreCore.merge(existing: recs, incoming: h3)
+    check("P-24 same key keeps newest; same host multi-account coexist",
+          recs.count == 2
+          && PromotionAccountHealthStoreCore.latest(recs, accountID: accA, host: "x.com")?.state == "loginRequired"
+          && PromotionAccountHealthStoreCore.latest(recs, accountID: accB, host: "x.com")?.state == "ready")
+    check("P-24 latestAnyAccount picks newest", PromotionAccountHealthStoreCore.latestAnyAccount(recs, host: "x.com")?.checkedAt == t2)
+    check("P-24 prune deleted account", PromotionAccountHealthStoreCore.pruneDeletedAccounts(recs, liveAccountIDs: [accB]).count == 1)
+    check("P-24 clear", PromotionAccountHealthStoreCore.clear(recs, accountID: accA).count == 1
+          && PromotionAccountHealthStoreCore.clear(recs, accountID: nil).isEmpty)
+    check("P-24 stale", PromotionAccountHealthStoreCore.isStale(h1, now: t1.addingTimeInterval(3600 * 25))
+          && !PromotionAccountHealthStoreCore.isStale(h1, now: t1.addingTimeInterval(3600)))
+    check("P-24 caps", PromotionAccountHealthStoreCore.pruned((0..<250).map { i in
+        PromotionAccountHealthStoreCore.Record(accountID: UUID(), host: "h\(i).com", state: "ready")
+    }).count == 200)
+    if let data = PromotionAccountHealthStoreCore.encode(recs.reversed()),
+       case .success(let decoded) = PromotionAccountHealthStoreCore.decode(data) {
+        check("P-24 codec roundtrip/dedupe", decoded.count == 2
+              && decoded.contains(where: { $0.accountID == accA && $0.state == "loginRequired" }))
+    } else { check("P-24 codec roundtrip/dedupe", false) }
+    check("P-24 corrupt decode rejected", {
+        if case .failure(.invalidSchema) = PromotionAccountHealthStoreCore.decode(Data("bad".utf8)) { return true }
+        return false
+    }())
+    let trimmed = PromotionAccountHealthStoreCore.Record(accountID: accA, host: " X.COM. ", state: "ready",
+                                                         detail: String(repeating: "z", count: 500))
+    check("P-24 host normalized/detail clipped", trimmed.host == "x.com" && trimmed.detail.count == 300)
+}
+
 testV0951Core()
+testV0952Core()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

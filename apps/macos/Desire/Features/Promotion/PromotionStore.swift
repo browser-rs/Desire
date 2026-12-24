@@ -367,8 +367,17 @@ final class PromotionStore: ObservableObject {
         if recordTombstone { trackDeletion(id) }
         PromotionAccountSessionStore.shared.unbind(id)
         PromotionCadenceStore.shared.removeAccount(id)
+        PromotionAccountHealthStore.shared.removeAccount(id)
         accounts.removeAll { $0.id == id }
         persistAccounts()
+    }
+
+    /// 渠道 composer host（v0.9.52 P-24：健康检查记录键用；从 composerURL 提取）。
+    nonisolated static func canonicalHost(of channel: PromotionChannel) -> String {
+        if let raw = channel.composerURL, let host = URL(string: raw)?.host, !host.isEmpty {
+            return host.lowercased()
+        }
+        return channel.platform.lowercased().replacingOccurrences(of: " ", with: "")
     }
 
     // MARK: - 提及雷达来源（v0.8.2）

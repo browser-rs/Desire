@@ -509,13 +509,55 @@ enum VideoProCommands {
             case "draft":
                 switch (body["op"] as? String) ?? "status" {
                 case "save":
-                    return ["ok": VideoEditorDraft.save(store.project, for: store.draftSourceKey),
-                            "key": store.draftSourceKey]
+                    let key = store.draftSourceKey
+                    let ok = VideoEditorDraft.save(store.project, for: key)
+                    if ok {
+                        VideoDraftLibrary.note(sourceKey: key, title: store.project.title,
+                                               projectPath: store.projectFileURL?.path)
+                    }
+                    return ["ok": ok, "key": key]
                 case "restore":
-                    return ["ok": store.restoreDraft()]
+                    return ["ok": store.restoreDraft(), "key": store.draftSourceKey]
                 case "discard":
                     store.discardDraft()
                     return ["ok": true]
+                case "list":
+                    let current = VideoDraftLibrary.currentDraftKey()
+                    let items = VideoDraftLibrary.items(currentDraftKey: current)
+                    return ["ok": true, "currentKey": current,
+                            "corruptCount": items.filter(\.corrupt).count,
+                            "drafts": items.map { item -> [String: Any] in
+                                var row: [String: Any] = [
+                                    "keyHash": item.keyHash, "title": item.title,
+                                    "bytes": item.bytes, "corrupt": item.corrupt,
+                                    "current": item.isCurrent,
+                                ]
+                                if let modified = item.modified {
+                                    row["modified"] = ISO8601DateFormatter().string(from: modified)
+                                }
+                                if let projectPath = item.projectPath, !projectPath.isEmpty {
+                                    row["projectPath"] = projectPath
+                                }
+                                return row
+                            }]
+                case "open":
+                    guard let keyHash = body["keyHash"] as? String, !keyHash.isEmpty else {
+                        return ["error": "draft open needs keyHash"]
+                    }
+                    guard VideoDraftLibrary.loadProject(keyHash: keyHash) != nil else {
+                        return ["error": "draft-not-found"]
+                    }
+                    return ["ok": store.loadDraftFromLibrary(keyHash: keyHash),
+                            "key": store.draftSourceKey]
+                case "delete":
+                    guard let keyHash = body["keyHash"] as? String, !keyHash.isEmpty else {
+                        return ["error": "draft delete needs keyHash"]
+                    }
+                    let removed = VideoDraftLibrary.remove(keyHash: keyHash)
+                    return ["ok": removed, "keyHash": keyHash]
+                case "cleanup":
+                    let removed = VideoDraftLibrary.cleanCorrupt()
+                    return ["ok": true, "removed": removed]
                 default:
                     return ["ok": true,
                             "key": store.draftSourceKey,

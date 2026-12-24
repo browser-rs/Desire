@@ -34,6 +34,7 @@ struct MultiTrackEditorView: View {
     @State private var showBulkRelink = false
     @State private var showChannelExport = false
     @State private var showProjectBackups = false
+    @State private var showDraftLibrary = false
     /// 代理缓存清理策略 Sheet（v0.9.43 V-15）。
     @State private var showProxyCleanup = false
     /// 导出预设包导出/导入 Sheet（v0.9.44 V-16）。
@@ -120,6 +121,9 @@ struct MultiTrackEditorView: View {
             if let url = store.projectFileURL {
                 VideoProjectBackupsSheet(targetPath: url.path)
             }
+        }
+        .sheet(isPresented: $showDraftLibrary) {
+            VideoDraftLibrarySheet(store: store)
         }
         .sheet(isPresented: $showProxyCleanup) {
             ProxyCleanupSheet()
@@ -403,6 +407,9 @@ struct MultiTrackEditorView: View {
                     }
                     sideButton(String(localized: "Save Project…"), icon: "square.and.arrow.down") {
                         saveProject()
+                    }
+                    sideButton(String(localized: "Drafts…"), icon: "tray.full") {
+                        showDraftLibrary = true
                     }
                     sideButton(String(localized: "Project Backups…"), icon: "clock.arrow.circlepath") {
                         openProjectBackups()

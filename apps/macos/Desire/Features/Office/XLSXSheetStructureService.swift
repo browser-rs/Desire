@@ -85,7 +85,11 @@ enum XLSXSheetStructureService {
         }
     }
 
-    static func perform(path: String, op: Op, output: String? = nil) throws -> Outcome {
+    /// `rewriteReferences`（v0.9.52 O-25）：仅为 `delete` 使用；为 true 时把被删工作表
+    /// 的引用安全改写为 `#REF!`（字符串/外部引用不动；图表/透视等不支持载体 fail-closed）。
+    /// 默认 false 保持旧行为（存在引用即 `formula-reference` 拒绝）。
+    static func perform(path: String, op: Op, output: String? = nil,
+                        rewriteReferences: Bool = false) throws -> Outcome {
         let fm = FileManager.default
         let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         guard source.pathExtension.lowercased() == "xlsx" else {
@@ -152,9 +156,10 @@ enum XLSXSheetStructureService {
             return out
         }
 
-        func allSheetXMLMaps() throws -> [String: String] {
+        func allSheetXMLMaps(excluding ordinal: Int? = nil) throws -> [String: String] {
             var out: [String: String] = [:]
-            for ref in info.sheets {
+            for (index, ref) in info.sheets.enumerated() {
+                if let ordinal, index + 1 == ordinal { continue }
                 let p = dir.appendingPathComponent(ref.partPath)
                 guard let text = try? String(contentsOf: p, encoding: .utf8) else {
                     throw Failure(core: .malformedWorkbook)
@@ -345,14 +350,53 @@ enum XLSXSheetStructureService {
             }
             if workbookLocked { throw protectedFailure(true) }
             if sheetIsProtected(ordinal) { throw protectedFailure(false) }
+            let deletedName = info.sheets[ordinal - 1].name
+            // 先算出删除后的工作簿/关系/类型（结构本身）；引用改写以删除后的
+            // workbook.xml 为底（definedName 等仍指向被删表名，再由 rewriteDelete
+            // 改写为 #REF!），避免用删除前的 workbook 把删表结果盖回去。
             let plan: XLSXSheetStructureCore.DeletePlan
             switch XLSXSheetStructureCore.delete(
                 workbookXML: workbook, relsXML: rels, contentTypesXML: types,
-                ordinal: ordinal, sheetXMLs: try allSheetXMLs(excluding: ordinal)) {
+                ordinal: ordinal, sheetXMLs: try allSheetXMLs(excluding: ordinal),
+                rewriteReferences: rewriteReferences) {
             case .success(let value): plan = value
             case .failure(let failure): throw Failure(core: failure)
             }
-            workbook = plan.workbookXML
+            var deleteRewrite: XLSXFormulaRewriteCore.Plan?
+            if rewriteReferences {
+                let sheetMap = try allSheetXMLMaps(excluding: ordinal)
+                let maps = xmlPartMaps()
+                do {
+                    let rewrite = try XLSXFormulaRewriteCore.rewriteDelete(
+                        workbookXML: plan.workbookXML, sheetParts: sheetMap,
+                        tableParts: maps.tables, otherParts: maps.others,
+                        deletedName: deletedName)
+                    deleteRewrite = rewrite
+                } catch let failure as XLSXFormulaRewriteCore.Failure {
+                    switch failure {
+                    case .formulaUnsupported(let detail):
+                        throw Failure("formula-unsupported",
+                                      String(localized: "Unsupported formula structure: ") + detail
+                                      + String(localized: " — no changes were made."))
+                    case .formulaSyntax(let detail):
+                        throw Failure("formula-syntax",
+                                      String(localized: "Formula syntax could not be safely parsed: ") + detail
+                                      + String(localized: " — no changes were made."))
+                    case .formulaRewriteLimit:
+                        throw Failure("formula-rewrite-limit",
+                                      String(localized: "The workbook exceeds the safe formula rewrite limit — no changes were made."))
+                    }
+                }
+            }
+            if let deleteRewrite {
+                for (part, text) in deleteRewrite.rewrittenParts {
+                    try write(text, to: dir.appendingPathComponent(part))
+                }
+                workbook = deleteRewrite.workbookXML
+                formulaRewriteStats = deleteRewrite.stats
+            } else {
+                workbook = plan.workbookXML
+            }
             rels = plan.relsXML
             types = plan.contentTypesXML
             let partURL = dir.appendingPathComponent(plan.deletedPartPath)
@@ -460,6 +504,69 @@ enum XLSXSheetStructureService {
         }
         return Outcome(outputURL: destination, sheets: finalSheets,
                        formulaRewrite: formulaRewriteStats)
+    }
+
+    /// 只读删除前预检（v0.9.52 O-25）：返回引用被删表的 sheet 名、引用数、不支持载体；
+    /// 不修改文件、不写备份。保护表/工作簿结构保护也会标出（`protected`）。
+    static func previewDelete(path: String, ordinal: Int) throws -> XLSXFormulaRewriteCore.DeletePreview {
+        let fm = FileManager.default
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard source.pathExtension.lowercased() == "xlsx" else {
+            throw Failure(core: .unsupportedFile)
+        }
+        guard fm.fileExists(atPath: source.path) else {
+            throw Failure("io-failed", String(localized: "The workbook file was not found."))
+        }
+        let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-sheets-preview-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        guard let unzip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", source.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else {
+            throw Failure("malformed-package", String(localized: "Could not unpack the workbook."))
+        }
+        let workbook = try readText(dir.appendingPathComponent("xl/workbook.xml"))
+        let rels = try readText(dir.appendingPathComponent("xl/_rels/workbook.xml.rels"))
+        let info: XLSXSheetStructureCore.WorkbookInfo
+        switch XLSXSheetStructureCore.parseWorkbook(workbookXML: workbook, relsXML: rels) {
+        case .success(let value): info = value
+        case .failure(let failure): throw Failure(core: failure)
+        }
+        guard ordinal >= 1, ordinal <= info.sheets.count else {
+            throw Failure(core: .invalidIndex)
+        }
+        let deletedName = info.sheets[ordinal - 1].name
+        var sheetParts: [String: String] = [:]
+        for (index, ref) in info.sheets.enumerated() {
+            if index + 1 == ordinal { continue }
+            if let text = try? String(contentsOf: dir.appendingPathComponent(ref.partPath), encoding: .utf8) {
+                sheetParts[ref.partPath] = text
+            }
+        }
+        var tables: [String: String] = [:]
+        var others: [String: String] = [:]
+        let dirCanonical = dir.resolvingSymlinksInPath()
+        let xlDir = dirCanonical.appendingPathComponent("xl")
+        if let enumerator = fm.enumerator(at: xlDir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) {
+            for case let url as URL in enumerator {
+                guard url.pathExtension.lowercased() == "xml",
+                      let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                      values.isRegularFile == true, (values.fileSize ?? 0) <= 32 * 1024 * 1024 else { continue }
+                let canonicalURL = url.resolvingSymlinksInPath()
+                guard canonicalURL.path.hasPrefix(dirCanonical.path + "/") else { continue }
+                let rel = String(canonicalURL.path.dropFirst(dirCanonical.path.count + 1))
+                guard rel.hasPrefix("xl/") else { continue }
+                if rel == "xl/workbook.xml" || rel == "xl/_rels/workbook.xml.rels"
+                    || rel.hasPrefix("xl/worksheets/") || rel == "xl/sharedStrings.xml"
+                    || rel == "xl/styles.xml" || rel == "xl/theme/theme1.xml" { continue }
+                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                if rel.hasPrefix("xl/tables/") { tables[rel] = text } else { others[rel] = text }
+            }
+        }
+        return XLSXFormulaRewriteCore.previewDelete(
+            workbookXML: workbook, sheetParts: sheetParts, tableParts: tables,
+            otherParts: others, deletedName: deletedName)
     }
 
     private static func readText(_ url: URL) throws -> String {

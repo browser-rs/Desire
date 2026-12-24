@@ -18,6 +18,7 @@ nonisolated enum ImageBatchEditManifestCore {
         case renderFailed = "render-failed"
         case writeFailed = "write-failed"
         case verifyFailed = "verify-failed"
+        case invalidOverride = "invalid-override"
         case cancelled
         case unknown
     }
@@ -53,11 +54,13 @@ nonisolated enum ImageBatchEditManifestCore {
         var errorCode: ErrorCode?
         var attempts: Int = 0
         var lastAttemptAt: Date?
+        /// 逐图参数覆盖（v0.9.52 I-23）：nil = 跟随 manifest.operation（base）。
+        var override: Operation? = nil
 
         init(id: UUID = UUID(), sourceRelativePath: String,
              outputRelativePath: String? = nil, state: ItemState = .pending,
              errorCode: ErrorCode? = nil, attempts: Int = 0,
-             lastAttemptAt: Date? = nil) {
+             lastAttemptAt: Date? = nil, override: Operation? = nil) {
             self.id = id
             self.sourceRelativePath = sourceRelativePath
             self.outputRelativePath = outputRelativePath
@@ -65,11 +68,41 @@ nonisolated enum ImageBatchEditManifestCore {
             self.errorCode = errorCode
             self.attempts = attempts
             self.lastAttemptAt = lastAttemptAt
+            self.override = override
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, sourceRelativePath, outputRelativePath, state, errorCode, attempts, lastAttemptAt
+            case override
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+            sourceRelativePath = try c.decode(String.self, forKey: .sourceRelativePath)
+            outputRelativePath = try c.decodeIfPresent(String.self, forKey: .outputRelativePath)
+            state = try c.decodeIfPresent(ItemState.self, forKey: .state) ?? .pending
+            errorCode = try c.decodeIfPresent(ErrorCode.self, forKey: .errorCode)
+            attempts = try c.decodeIfPresent(Int.self, forKey: .attempts) ?? 0
+            lastAttemptAt = try c.decodeIfPresent(Date.self, forKey: .lastAttemptAt)
+            override = try? c.decodeIfPresent(Operation.self, forKey: .override)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(sourceRelativePath, forKey: .sourceRelativePath)
+            try c.encodeIfPresent(outputRelativePath, forKey: .outputRelativePath)
+            try c.encode(state, forKey: .state)
+            try c.encodeIfPresent(errorCode, forKey: .errorCode)
+            try c.encode(attempts, forKey: .attempts)
+            try c.encodeIfPresent(lastAttemptAt, forKey: .lastAttemptAt)
+            try c.encodeIfPresent(override, forKey: .override)
         }
     }
 
     struct Manifest: Codable, Equatable, Sendable {
-        var version: Int = 1
+        var version: Int = 2
         var batchID: UUID
         var folder: String
         var outputDirName: String
@@ -80,7 +113,7 @@ nonisolated enum ImageBatchEditManifestCore {
 
         init(batchID: UUID, folder: String, outputDirName: String,
              operation: Operation, createdAt: Date, updatedAt: Date,
-             items: [Item], version: Int = 1) {
+             items: [Item], version: Int = 2) {
             self.version = version
             self.batchID = batchID
             self.folder = folder
@@ -89,6 +122,24 @@ nonisolated enum ImageBatchEditManifestCore {
             self.createdAt = createdAt
             self.updatedAt = updatedAt
             self.items = items
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case version, batchID, folder, outputDirName, operation, createdAt, updatedAt, items
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            // v0.9.52 I-23：v1 manifest（无逐图 override）解码兼容；写出统一升 v2。
+            let rawVersion = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+            version = rawVersion == 1 ? 2 : rawVersion
+            batchID = try c.decode(UUID.self, forKey: .batchID)
+            folder = try c.decode(String.self, forKey: .folder)
+            outputDirName = try c.decode(String.self, forKey: .outputDirName)
+            operation = try c.decode(Operation.self, forKey: .operation)
+            createdAt = try c.decode(Date.self, forKey: .createdAt)
+            updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+            items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
         }
     }
 
@@ -113,7 +164,9 @@ nonisolated enum ImageBatchEditManifestCore {
         case duplicateID = "duplicate-id"
     }
 
-    static let currentVersion = 1
+    static let currentVersion = 2
+    static let legacyVersion = 1
+    static let supportedFormats: Set<String> = ["jpeg", "png", "heic"]
     static let manifestFileName = "manifest.json"
     static let backupFileName = "manifest.json.bak"
 
@@ -163,6 +216,136 @@ nonisolated enum ImageBatchEditManifestCore {
 
     static func retryIndices(_ manifest: Manifest) -> [Int] {
         manifest.items.indices.filter { manifest.items[$0].state == .failed }
+    }
+
+    /// 取消后继续剩余项：只取 `cancelled` 与 `pending`（不重跑 done/failed/skipped）。
+    static func resumeIndices(_ manifest: Manifest) -> [Int] {
+        manifest.items.indices.filter {
+            let state = manifest.items[$0].state
+            return state == .cancelled || state == .pending
+        }
+    }
+
+    // MARK: - Per-item overrides (v0.9.52 I-23)
+
+    enum OverrideFailure: Error, Equatable, Sendable {
+        case jobNotFound
+        case notImageBatch
+        case manifestMissing
+        case manifestInvalid
+        case itemNotFound
+        case itemDone
+        case jobActive
+        case invalidOverride(String)
+        case invalidParams(String)
+
+        var code: String {
+            switch self {
+            case .jobNotFound: return "invalid-job"
+            case .notImageBatch: return "not-image-batch"
+            case .manifestMissing: return "manifest-missing"
+            case .manifestInvalid: return "manifest-invalid"
+            case .itemNotFound: return "item-not-found"
+            case .itemDone: return "item-done"
+            case .jobActive: return "job-active"
+            case .invalidOverride: return "invalid-override"
+            case .invalidParams: return "invalid-params"
+            }
+        }
+
+        /// Detailed sub-reason for `invalid-override` / `invalid-params`.
+        var reason: String? {
+            switch self {
+            case .invalidOverride(let c), .invalidParams(let c): return c
+            default: return nil
+            }
+        }
+    }
+
+    /// nil when the operation is structurally valid; otherwise a stable reason code.
+    static func overrideValidationCode(_ op: Operation) -> String? {
+        let format = op.format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard supportedFormats.contains(format) else { return "invalid-format" }
+        guard op.quality.isFinite, op.quality >= 0, op.quality <= 1 else { return "invalid-quality" }
+        if let edge = op.longEdge, edge < 16 || edge > 20000 { return "invalid-long-edge" }
+        if op.cutout && format != "png" { return "invalid-cutout-format" }
+        return nil
+    }
+
+    static func sanitizedOperation(_ op: Operation) -> Operation {
+        var out = op
+        out.format = op.format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        out.quality = min(1, max(0, op.quality))
+        if let edge = op.longEdge { out.longEdge = min(20000, max(16, edge)) }
+        let preset = op.presetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        out.presetName = (preset?.isEmpty ?? true) ? nil : preset
+        let filter = op.filterRaw?.trimmingCharacters(in: .whitespacesAndNewlines)
+        out.filterRaw = (filter?.isEmpty ?? true) ? nil : filter
+        let adjust = op.adjustJSON?.trimmingCharacters(in: .whitespacesAndNewlines)
+        out.adjustJSON = (adjust?.isEmpty ?? true) ? nil : adjust
+        return out
+    }
+
+    /// Effective operation for processing; when an override exists but is invalid the
+    /// caller must fail the item with `invalid-override` (do not silently fall back).
+    static func effectiveOperation(for item: Item, manifest: Manifest) -> Operation {
+        guard let override = item.override else { return manifest.operation }
+        if overrideValidationCode(override) != nil { return override }
+        return sanitizedOperation(override)
+    }
+
+    static func effectiveSource(for item: Item) -> String {
+        item.override == nil ? "batch" : "custom"
+    }
+
+    static func setOverride(itemID: UUID, operation: Operation?, in manifest: inout Manifest)
+        -> Result<Void, OverrideFailure> {
+        guard let idx = manifest.items.firstIndex(where: { $0.id == itemID }) else {
+            return .failure(.itemNotFound)
+        }
+        guard manifest.items[idx].state != .done else { return .failure(.itemDone) }
+        guard let operation else {
+            manifest.items[idx].override = nil
+            return .success(())
+        }
+        if let code = overrideValidationCode(operation) {
+            return .failure(.invalidOverride(code))
+        }
+        manifest.items[idx].override = sanitizedOperation(operation)
+        return .success(())
+    }
+
+    @discardableResult
+    static func clearOverride(itemID: UUID, in manifest: inout Manifest) -> Result<Void, OverrideFailure> {
+        guard let idx = manifest.items.firstIndex(where: { $0.id == itemID }) else {
+            return .failure(.itemNotFound)
+        }
+        guard manifest.items[idx].state != .done else { return .failure(.itemDone) }
+        manifest.items[idx].override = nil
+        return .success(())
+    }
+
+    @discardableResult
+    static func clearAllOverrides(in manifest: inout Manifest) -> Int {
+        var count = 0
+        for idx in manifest.items.indices where manifest.items[idx].state != .done {
+            if manifest.items[idx].override != nil {
+                manifest.items[idx].override = nil
+                count += 1
+            }
+        }
+        return count
+    }
+
+    @discardableResult
+    static func setBaseOperation(_ operation: Operation, in manifest: inout Manifest)
+        -> Result<Int, OverrideFailure> {
+        if let code = overrideValidationCode(operation) {
+            return .failure(.invalidParams(code))
+        }
+        manifest.operation = sanitizedOperation(operation)
+        let affected = manifest.items.filter { $0.override == nil && $0.state != .done }.count
+        return .success(affected)
     }
 
     // MARK: - 状态迁移与摘要
@@ -233,7 +416,9 @@ nonisolated enum ImageBatchEditManifestCore {
     // MARK: - 校验
 
     static func validate(_ manifest: Manifest) -> ValidationFailure? {
-        guard manifest.version == currentVersion else { return .invalidVersion }
+        guard manifest.version == currentVersion || manifest.version == legacyVersion else {
+            return .invalidVersion
+        }
         guard !manifest.folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               isValidRelativePath(manifest.outputDirName),
               !manifest.outputDirName.contains("/"),

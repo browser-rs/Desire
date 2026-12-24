@@ -72,6 +72,71 @@ final class SkillStore: ObservableObject {
 
     @Published private(set) var skills: [Skill] = []
 
+    /// 停用技能名（v0.9.52 A-23）：本机偏好，不删文件、不随技能同步；只收窄
+    /// Agent 运行时可见面（提示词 `<skills>`、useSkill/listSkills、直通、工具精简）。
+    @Published private(set) var disabledNames: Set<String> = []
+    private static let disabledKey = "desire.skills.disabled"
+
+    /// 启用（未停用）技能：所有 Agent 运行时消费点用这个视图；UI/历史/契约/效果报告用全量 `skills`。
+    var enabledSkills: [Skill] {
+        skills.filter { !disabledNames.contains($0.name) }
+    }
+
+    var disabledFingerprint: String {
+        SkillGateCore.fingerprint(disabled: disabledNames)
+    }
+
+    func isEnabled(_ name: String) -> Bool {
+        !disabledNames.contains(name)
+    }
+
+    /// 切换单个技能的启用状态。技能不存在返回 false；幂等。
+    @discardableResult
+    func setEnabled(_ enabled: Bool, name: String) -> Bool {
+        guard skills.contains(where: { $0.name == name }) else { return false }
+        if enabled {
+            guard disabledNames.contains(name) else { return true }
+            disabledNames.remove(name)
+        } else {
+            guard !disabledNames.contains(name) else { return true }
+            disabledNames.insert(name)
+        }
+        saveDisabledNames()
+        return true
+    }
+
+    /// 批量设置；返回实际变化的数量。
+    @discardableResult
+    func setEnabled(_ enabled: Bool, names: [String]) -> Int {
+        var changed = 0
+        let live = Set(skills.map(\.name))
+        for name in names where live.contains(name) {
+            if enabled {
+                if disabledNames.remove(name) != nil { changed += 1 }
+            } else {
+                if disabledNames.insert(name).inserted { changed += 1 }
+            }
+        }
+        if changed > 0 { saveDisabledNames() }
+        return changed
+    }
+
+    private func loadDisabledNames() {
+        guard let data = AppPrefs.defaults.data(forKey: Self.disabledKey),
+              let raw = try? JSONDecoder().decode([String].self, from: data) else {
+            disabledNames = []
+            return
+        }
+        disabledNames = SkillGateCore.normalized(raw)
+    }
+
+    private func saveDisabledNames() {
+        let sorted = disabledNames.sorted()
+        if let data = try? JSONEncoder().encode(sorted) {
+            AppPrefs.defaults.set(data, forKey: Self.disabledKey)
+        }
+    }
+
     /// **使用追踪**（v0.8.72 批 2）：skill 名 → 使用记录（次数、最近使用、触发样本、
     /// 回合结果……）。类型与编解码在 `SkillUsage.swift`（Foundation-only，进 harness）。
     typealias SkillUsage = SkillUsageRecord
@@ -147,9 +212,10 @@ final class SkillStore: ObservableObject {
         return Dictionary(kept.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// 某个技能的工具集推断输入（正文取盘上当前内容）。
+    /// 某个技能的工具集推断输入（正文取盘上当前内容）。停用技能不参与精简。
     func scopedToolSpec(for name: String) -> ToolScopeCore.Spec? {
-        guard let skill = skills.first(where: { $0.name == name }),
+        guard isEnabled(name),
+              let skill = skills.first(where: { $0.name == name }),
               let text = body(for: name) else { return nil }
         // frontmatterBlock 返回的是**新字符串**，下标映射不回原文——正文范围要在原文上算。
         let body = SkillCorrectionCore.frontmatterEnd(text).map { String(text[$0...]) } ?? text
@@ -215,9 +281,10 @@ final class SkillStore: ObservableObject {
     }
 
     /// 一条用户消息应直通的技能（判定见 `SkillTrigger.resolve`）。候选 = 每个
-    /// 技能"使用中学到的样本 + frontmatter 里手写的样本"；恰好一个技能命中才算。
+    /// 启用技能"使用中学到的样本 + frontmatter 里手写的样本"；恰好一个技能命中才算。
+    /// 停用技能不参与直通（v0.9.52 A-23）。
     func triggerMatch(for text: String) -> SkillTrigger.Hit? {
-        let candidates = skills.map { skill in
+        let candidates = enabledSkills.map { skill in
             let handwritten = (body(for: skill.name).flatMap { SkillVars.frontmatterBlock($0) })
                 .map { SkillVars.triggerPhrases(frontmatter: $0) } ?? []
             return SkillTrigger.Candidate(
@@ -390,6 +457,7 @@ final class SkillStore: ObservableObject {
     private init() {
         seedExamplesIfNeeded()
         loadUsageMeta()
+        loadDisabledNames()
         reload()
     }
 
@@ -430,6 +498,12 @@ final class SkillStore: ObservableObject {
             }
         }
         skills = merged
+        // 停用技能删除/改名后 prune，避免残留无效偏好（v0.9.52 A-23）。
+        let pruned = SkillGateCore.prune(disabled: disabledNames, existing: merged.map(\.name))
+        if pruned != disabledNames {
+            disabledNames = pruned
+            saveDisabledNames()
+        }
     }
 
     // MARK: - 导入（zip / 目录 / 单 md，2026-10-02 多文件配套）

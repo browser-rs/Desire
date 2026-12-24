@@ -4,7 +4,8 @@ import Foundation
 /// 编辑后 3s 防抖落盘（`VideoEditorStore.scheduleDraftSave`），崩溃/强杀后
 /// 重开可恢复；显式保存或放弃时清掉。
 ///
-/// 键 = 工程文件路径；未保存工程 = `"untitled"`（对齐 ImagePro 草稿语义）。
+/// 键 = 工程文件路径；未保存工程 = `untitled-<sessionID>`（v0.9.52 V-24 起每
+/// 会话独立，旧版本遗留的全局 `"untitled"` 由 `migrateLegacyUntitled` 一次性迁移）。
 nonisolated enum VideoEditorDraft {
 
     static var directory: URL {
@@ -44,5 +45,26 @@ nonisolated enum VideoEditorDraft {
 
     static func modified(for sourceKey: String) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url(for: sourceKey).path))?[.modificationDate] as? Date
+    }
+
+    /// 旧全局 `"untitled"` 草稿的一次性迁移（v0.9.52 V-24，对齐 ImagePro I-16）：
+    /// 仅当目标键没有草稿且旧文件存在时，读旧工程 → 写目标键 → 删旧文件。
+    /// 返回 true 表示已接管（调用方应显示恢复提示）。
+    @discardableResult
+    static func migrateLegacyUntitled(to sourceKey: String) -> Bool {
+        guard sourceKey != "untitled", !sourceKey.isEmpty else { return false }
+        guard !exists(for: sourceKey) else { return false }
+        guard let data = try? Data(contentsOf: url(for: "untitled")),
+              (try? JSONDecoder().decode(TimelineCore.Project.self, from: data)) != nil else {
+            return false
+        }
+        let target = url(for: sourceKey)
+        do {
+            try data.write(to: target, options: .atomic)
+        } catch {
+            return false
+        }
+        try? FileManager.default.removeItem(at: url(for: "untitled"))
+        return true
     }
 }

@@ -5128,6 +5128,118 @@
           "timeout": 300
         }
       ]
+    },
+    "reading-list-migration": {
+      "what": "v0.9.52 B-25 阅读列表导入导出/冲突替换/撤销/Safari 阅读列表导入/零写校验",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "reading-list-migration"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "skill-toggle": {
+      "what": "v0.9.52 A-23 技能开关：停用门禁/提示词段/useSkill/listSkills/重载持久/契约与效果报告不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "skill-toggle"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "dpp-studio-draft-library": {
+      "what": "v0.9.52 F-23 DPP Studio 草稿库：草稿对比/不可读协议/损坏清理/不改适配器",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "dpp-studio-draft-library"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "task-edit": {
+      "what": "v0.9.52 W-24 定时任务原地编辑：字段/改名引用重写/DAG 校验/配置历史/同 kind 保留 webhook 密钥",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "task-edit"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-draft-isolation": {
+      "what": "v0.9.52 V-24 VideoPro 草稿按会话隔离/清单/打开不写工程/损坏清理/旧 untitled 迁移",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "video-draft-isolation"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-batch-overrides": {
+      "what": "v0.9.52 I-23 批量修图逐图覆盖/取消后继续剩余项/invalid-override/v1 manifest 兼容",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "image-batch-overrides"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "xlsx-sheet-delete-rewrite": {
+      "what": "v0.9.52 O-25 XLSX 删除工作表引用安全改写为 #REF!/图表 fail-closed/保护表拒绝/备份",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "xlsx-sheet-delete-rewrite"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-account-health": {
+      "what": "v0.9.52 P-24 运营账号健康检查持久化/白名单/清空/删账号清理/适配器状态",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0952-e2e.py",
+            "--only",
+            "promotion-account-health"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

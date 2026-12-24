@@ -637,20 +637,76 @@ struct AgentTaskEditorSheet: View {
     @State private var triggerSigningSecret = ""
     /// 任务时区（IANA；空 = 本机）。
     @State private var taskTimeZone = ""
+    /// 编辑模式（v0.9.52 W-24）：nil = 新建；非 nil = 原地编辑该任务。
+    private let editing: AgentScheduler.ScheduledTask?
+    @State private var isEnabled = true
+    @State private var weekdayText = "1"
+    @State private var chainTo = ""
+    @State private var selectedPacks: Set<UUID> = []
+    @State private var retryLimitText = ""
+    @State private var dailyBudgetText = ""
 
     init(initialTriggerKind: String = "", initialRequireSignature: Bool = false,
-         initialSigningSecret: String = "", initialRequireTimestamp: Bool = false) {
+         initialSigningSecret: String = "", initialRequireTimestamp: Bool = false,
+         editing: AgentScheduler.ScheduledTask? = nil) {
+        self.editing = editing
         _triggerKind = State(initialValue: initialTriggerKind)
         _triggerRequireSignature = State(initialValue: initialRequireSignature)
         _triggerSigningSecret = State(initialValue: initialSigningSecret)
         _triggerRequireTimestamp = State(initialValue: initialRequireTimestamp)
+        if let edit = editing {
+            _name = State(initialValue: edit.name)
+            _prompt = State(initialValue: edit.prompt)
+            _isEnabled = State(initialValue: edit.isEnabled)
+            _deferQuiet = State(initialValue: edit.deferInQuietHours == true)
+            _taskTimeZone = State(initialValue: edit.timeZone ?? "")
+            _selectedDeps = State(initialValue: Set(edit.dependsOn ?? []))
+            _chainTo = State(initialValue: edit.chainTo ?? "")
+            _selectedPacks = State(initialValue: Set(edit.contextPackIDs ?? []))
+            _retryLimitText = State(initialValue: edit.retryLimit.map(String.init) ?? "")
+            _dailyBudgetText = State(initialValue: edit.dailyTokenBudget.map(String.init) ?? "")
+            switch edit.recurrence {
+            case .everyMinutes(let m):
+                _scheduleKind = State(initialValue: "minutes")
+                _minutesText = State(initialValue: String(m))
+            case .daily(let h, let mi):
+                _scheduleKind = State(initialValue: "daily")
+                _hourText = State(initialValue: String(h))
+                _minuteText = State(initialValue: String(mi))
+            case .weekly(let wd, let h, let mi):
+                _scheduleKind = State(initialValue: "weekly")
+                _weekdayText = State(initialValue: String(wd))
+                _hourText = State(initialValue: String(h))
+                _minuteText = State(initialValue: String(mi))
+            case .monthly(let d, let h, let mi):
+                _scheduleKind = State(initialValue: "monthly")
+                _dayText = State(initialValue: String(d))
+                _hourText = State(initialValue: String(h))
+                _minuteText = State(initialValue: String(mi))
+            case .once(let at):
+                _scheduleKind = State(initialValue: "once")
+                _onceDate = State(initialValue: at)
+            }
+            if let trigger = edit.trigger {
+                _triggerKind = State(initialValue: trigger.kind.rawValue)
+                _triggerValue = State(initialValue: trigger.value)
+                _triggerKeywords = State(initialValue: (trigger.keywords ?? []).joined(separator: ", "))
+                _triggerKeywordMode = State(initialValue: trigger.keywordMode ?? "any")
+                _triggerExcludeKeywords = State(initialValue: (trigger.excludeKeywords ?? []).joined(separator: ", "))
+                _triggerConditions = State(initialValue: trigger.conditions ?? [])
+                _triggerRequireSignature = State(initialValue: trigger.signingSecret?.isEmpty == false)
+                _triggerRequireTimestamp = State(initialValue: trigger.requireTimestamp == true)
+            }
+        }
     }
 
     var body: some View {
         DesireSheetScaffold(
             icon: "clock.badge.checkmark",
-            title: String(localized: "New Task"),
-            subtitle: String(localized: "Run a prompt or event trigger on a schedule"),
+            title: editing == nil ? String(localized: "New Task") : String(localized: "Edit Task"),
+            subtitle: editing == nil
+                ? String(localized: "Run a prompt or event trigger on a schedule")
+                : String(localized: "Changes apply in place and keep runs, chains and secrets"),
             width: 540,
             height: 700,
             actions: {},
@@ -788,14 +844,24 @@ struct AgentTaskEditorSheet: View {
                 Picker(String(localized: "Interval"), selection: $scheduleKind) {
                     Text("Minutes").tag("minutes")
                     Text("Daily").tag("daily")
+                    Text("Weekly").tag("weekly")
                     Text("Monthly").tag("monthly")
                     Text("Once").tag("once")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
-                if scheduleKind == "daily" || scheduleKind == "monthly" {
+                if scheduleKind == "daily" || scheduleKind == "monthly" || scheduleKind == "weekly" {
                     HStack(spacing: 8) {
+                        if scheduleKind == "weekly" {
+                            TextField("1", text: $weekdayText)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 12))
+                                .frame(width: 44)
+                            Text(String(localized: "weekday (1=Sun…7=Sat)"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
                         if scheduleKind == "monthly" {
                             TextField("1", text: $dayText)
                                 .textFieldStyle(.roundedBorder)
@@ -843,6 +909,55 @@ struct AgentTaskEditorSheet: View {
                     }
                 }
 
+                Toggle(String(localized: "Enabled"), isOn: $isEnabled)
+                    .font(.system(size: 11))
+                    .accessibilityIdentifier("task.editor.enabled")
+                if !store.tasks.isEmpty {
+                    HStack(spacing: 8) {
+                        Text(String(localized: "Chain to"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Picker(String(localized: "Chain to"), selection: $chainTo) {
+                            Text(String(localized: "None")).tag("")
+                            ForEach(store.tasks.filter { $0.id != editing?.id && $0.name != name }, id: \.name) { candidate in
+                                Text(candidate.name).tag(candidate.name)
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .accessibilityIdentifier("task.editor.chainTo")
+                    }
+                }
+                if !ContextPackStore.shared.packs.isEmpty {
+                    Menu {
+                        ForEach(ContextPackStore.shared.packs) { pack in
+                            Toggle(pack.name, isOn: Binding(
+                                get: { selectedPacks.contains(pack.id) },
+                                set: { on in
+                                    if on { selectedPacks.insert(pack.id) }
+                                    else { selectedPacks.remove(pack.id) }
+                                }))
+                        }
+                    } label: {
+                        Text(selectedPacks.isEmpty
+                             ? String(localized: "Context packs: None")
+                             : String(localized: "Context packs: \(selectedPacks.count) selected"))
+                            .font(.system(size: 12))
+                    }
+                    .accessibilityIdentifier("task.editor.packs")
+                }
+                HStack(spacing: 8) {
+                    TextField(String(localized: "Retry limit (empty = auto)"), text: $retryLimitText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11))
+                        .frame(width: 130)
+                        .accessibilityIdentifier("task.editor.retry")
+                    TextField(String(localized: "Daily tokens (empty = unlimited)"), text: $dailyBudgetText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11))
+                        .frame(width: 170)
+                        .accessibilityIdentifier("task.editor.budget")
+                }
 Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
                 .font(.system(size: 11))
                     if let failureText {
@@ -970,7 +1085,7 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
     private func save() {
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         switch scheduleKind {
-        case "daily", "monthly":
+        case "daily", "monthly", "weekly":
             guard let hour = Int(hourText), (0...23).contains(hour),
                   let minute = Int(minuteText), (0...59).contains(minute) else {
                 failureText = "0–23 / 0–59"
@@ -982,6 +1097,12 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
                     return
                 }
                 recurrence = .monthly(day: day, hour: hour, minute: minute)
+            } else if scheduleKind == "weekly" {
+                guard let weekday = Int(weekdayText), (1...7).contains(weekday) else {
+                    failureText = String(localized: "Weekday must be 1–7 (1 = Sunday).")
+                    return
+                }
+                recurrence = .weekly(weekday: weekday, hour: hour, minute: minute)
             } else {
                 recurrence = .daily(hour: hour, minute: minute)
             }
@@ -1004,6 +1125,7 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             .filter { !$0.isEmpty }
         let trimmedSigningSecret = triggerSigningSecret
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        let existingHasSecret = editing?.trigger?.signingSecret?.isEmpty == false
         if triggerKind == "webhook", triggerRequireSignature,
            !trimmedSigningSecret.isEmpty,
            WebhookSignatureCore.normalizedSecret(trimmedSigningSecret) == nil {
@@ -1040,10 +1162,22 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             if kind != .webhook, value.isEmpty { return nil }
             var step = AgentScheduler.ScheduledTask.TaskTrigger(kind: kind, value: value)
             if kind == .webhook {
-                step.token = WebhookTriggerCore.newToken()
+                let sameWebhook = editing?.trigger?.kind == .webhook
+                if sameWebhook, let token = editing?.trigger?.token, !token.isEmpty {
+                    step.token = token
+                } else {
+                    step.token = WebhookTriggerCore.newToken()
+                }
                 if triggerRequireSignature {
-                    step.signingSecret = WebhookSignatureCore.normalizedSecret(trimmedSigningSecret)
-                        ?? WebhookSignatureCore.newSecret()
+                    if !trimmedSigningSecret.isEmpty,
+                       let normalized = WebhookSignatureCore.normalizedSecret(trimmedSigningSecret) {
+                        step.signingSecret = normalized
+                    } else if sameWebhook, let existing = editing?.trigger?.signingSecret,
+                              !existing.isEmpty {
+                        step.signingSecret = existing
+                    } else {
+                        step.signingSecret = WebhookSignatureCore.newSecret()
+                    }
                     if triggerRequireTimestamp { step.requireTimestamp = true }
                 }
             }
@@ -1061,6 +1195,46 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             }
             return step
         }()
+        if let editing {
+            var edit = AgentScheduler.TaskEdit()
+            edit.name = name
+            edit.prompt = prompt
+            edit.recurrence = recurrence
+            edit.isEnabled = isEnabled
+            edit.timeZone = .some(taskTimeZone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                 ? nil : taskTimeZone)
+            edit.deferInQuietHours = .some(deferQuiet)
+            edit.chainTo = .some(chainTo.isEmpty ? nil : chainTo)
+            edit.dependsOn = .some(Array(selectedDeps).sorted())
+            edit.contextPackIDs = .some(Array(selectedPacks))
+            let retryTrimmed = retryLimitText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if retryTrimmed.isEmpty {
+                edit.retryLimit = .some(nil)
+            } else if let retries = Int(retryTrimmed), (0...10).contains(retries) {
+                edit.retryLimit = .some(retries == 0 ? nil : retries)
+            } else {
+                failureText = String(localized: "Retry limit must be 0–10.")
+                return
+            }
+            let budgetTrimmed = dailyBudgetText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if budgetTrimmed.isEmpty {
+                edit.dailyTokenBudget = .some(nil)
+            } else if let budget = Int(budgetTrimmed), budget >= 0 {
+                edit.dailyTokenBudget = .some(budget == 0 ? nil : budget)
+            } else {
+                failureText = String(localized: "Daily token budget must be a non-negative number.")
+                return
+            }
+            // 只在编辑器里展示/改写触发器；新建 webhook 的签名/存续规则由 scheduler 合并。
+            edit.trigger = .some(trigger)
+            switch store.update(id: editing.id, edit: edit) {
+            case .success:
+                dismiss()
+            case .failure(let failure):
+                failureText = failure.message
+            }
+            return
+        }
         if let task = store.add(name: name, prompt: prompt, recurrence: recurrence,
                                 trigger: trigger) {
             if !selectedDeps.isEmpty {
@@ -1091,6 +1265,7 @@ private struct AgentTaskCard: View {
     @State private var showRuns = false
     @State private var showConfigHistory = false
     @State private var showTimeZoneEdit = false
+    @State private var showEditTask = false
     @State private var isHovered = false
 
     /// 最近一次失败（v0.8.82 批 4）：类别 + 指引，替代只有一行 lastResult。
@@ -1131,6 +1306,11 @@ private struct AgentTaskCard: View {
                     .accessibilityIdentifier("task.runs.open")
                 HoverMenu(systemName: "ellipsis.circle",
                           help: String(localized: "Task options")) {
+                    if task.builtin == nil {
+                        Button(String(localized: "Edit…")) { showEditTask = true }
+                            .accessibilityIdentifier("task.edit.open")
+                        Divider()
+                    }
                     Button(String(localized: "Config History…")) {
                         showConfigHistory = true
                     }
@@ -1421,6 +1601,9 @@ private struct AgentTaskCard: View {
         .onHover { hovering in isHovered = hovering }
         .sheet(isPresented: $showTimeZoneEdit) {
             ScheduleTimeZoneEditSheet(task: task)
+        }
+        .sheet(isPresented: $showEditTask) {
+            AgentTaskEditorSheet(editing: task)
         }
         .sheet(isPresented: $showConfigHistory) {
             TaskConfigHistorySheet(taskID: task.id)

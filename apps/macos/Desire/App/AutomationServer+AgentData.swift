@@ -2670,7 +2670,8 @@ extension AutomationServer {
 
     static func listSkills() throws -> [String: Any] {
         let skills = SkillStore.shared.skills.map { s -> [String: Any] in
-            var entry: [String: Any] = ["name": s.name, "description": s.description]
+            var entry: [String: Any] = ["name": s.name, "description": s.description,
+                                        "enabled": SkillStore.shared.isEnabled(s.name)]
             // 使用统计（v0.8.72 批 3）：成功率 = SkillHealth 同源语义（样本
             // <5 不给 rate，如实标 insufficient）。
             if let usage = SkillStore.shared.usage[s.name] {
@@ -2685,7 +2686,19 @@ extension AutomationServer {
             }
             return entry
         }
-        return ["skills": skills]
+        return ["skills": skills,
+                "disabledCount": SkillStore.shared.disabledNames.count]
+    }
+
+    /// 切换技能启用/停用（v0.9.52 A-23）。只改本地偏好，不删文件/不改同步载荷。
+    static func setSkillEnabled(name: String, enabled: Bool) -> [String: Any] {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ["error": "missing name"] }
+        guard SkillStore.shared.setEnabled(enabled, name: trimmed) else {
+            return ["error": "no such skill"]
+        }
+        return ["ok": true, "name": trimmed, "enabled": enabled,
+                "disabledCount": SkillStore.shared.disabledNames.count]
     }
 
     static func healthName(_ status: SkillHealth.Status) -> String {

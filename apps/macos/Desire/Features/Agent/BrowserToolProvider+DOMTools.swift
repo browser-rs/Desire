@@ -2195,7 +2195,7 @@ extension BrowserToolProvider {
             // 加载与输出统一走 loadSkillText（"重复指令直通"共用同一份正文）。
             let inputs = args["inputs"] as? [String: String] ?? [:]
             guard let name = args["name"] as? String, !name.isEmpty else {
-                return Self.fail("Missing skill name. Available: \(SkillStore.shared.skills.map(\.name).joined(separator: ", "))")
+                return Self.fail("Missing skill name. Available: \(SkillStore.shared.enabledSkills.map(\.name).joined(separator: ", "))")
             }
             let output = Self.loadSkillText(name: name, inputs: inputs)
             guard !output.hasPrefix("Error:") else { return output }
@@ -2233,8 +2233,13 @@ extension BrowserToolProvider {
             return ConversationRecall.render(hits: hits, query: query, totalMessages: pairs.count)
 
         case "listSkills":
-            let skills = SkillStore.shared.skills
-            if skills.isEmpty { return "No skills installed (drop .md files into Application Support/Desire/skills)" }
+            let skills = SkillStore.shared.enabledSkills
+            let disabledCount = SkillStore.shared.disabledNames.count
+            if skills.isEmpty {
+                return disabledCount > 0
+                    ? "All skills are disabled — enable them in Skills."
+                    : "No skills installed (drop .md files into Application Support/Desire/skills)"
+            }
             return "Installed skills:\n" + skills.map { skill in
                 var line = "- \(skill.name): \(skill.description)"
                 if !skill.vars.isEmpty {
@@ -2244,6 +2249,7 @@ extension BrowserToolProvider {
                 }
                 return line
             }.joined(separator: "\n")
+                + (disabledCount > 0 ? "\n(\(disabledCount) disabled — enable them in Skills.)" : "")
 
         case "listWorkflows":
             let workflows = WorkflowStore.shared.workflows

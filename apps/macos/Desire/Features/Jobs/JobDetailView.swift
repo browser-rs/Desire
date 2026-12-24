@@ -13,6 +13,7 @@ struct JobDetailView: View {
     @State private var tracePresentation: RunTraceSheet.Presentation?
     @State private var imageBatchView: ImageBatchEditStore.ManifestView?
     @State private var imageBatchMessage: String?
+    @State private var showImageBatchOverrides = false
     @State private var imageBatchWatermarkView: ImageBatchWatermarkStore.ManifestView?
     @State private var imageBatchWatermarkMessage: String?
     @State private var officeBatchView: OfficeBatchStore.ManifestView?
@@ -96,7 +97,11 @@ struct JobDetailView: View {
                         outputDir: imageBatchView.outputDir,
                         manifestPath: imageBatchView.outputDir + "/manifest.json",
                         canRetry: !job.state.isActive && imageBatchView.summary.failed > 0,
-                        onRetry: retryImageBatch)
+                        onRetry: retryImageBatch,
+                        canResume: !job.state.isActive
+                            && (imageBatchView.summary.cancelled + imageBatchView.summary.pending) > 0,
+                        onResume: resumeImageBatch,
+                        onOverrides: { showImageBatchOverrides = true })
                     if let imageBatchMessage {
                         Text(imageBatchMessage)
                             .font(.system(size: 10))
@@ -255,6 +260,9 @@ struct JobDetailView: View {
         .sheet(item: $tracePresentation) { presentation in
             RunTraceSheet(presentation: presentation)
         }
+        .sheet(isPresented: $showImageBatchOverrides) {
+            ImageBatchEditOverridesSheet()
+        }
         .padding(18)
         .frame(width: 640, height: 560)
         // 运行中的作业自动跟日志（v0.9.2 件 11）：每秒读一次尾部，终态即停。
@@ -360,6 +368,15 @@ struct JobDetailView: View {
         switch ImageBatchEditStore.shared.retryFailed(jobID: jobID) {
         case .success(let outcome):
             imageBatchMessage = String(localized: "Retry started as job \(outcome.jobID.uuidString).")
+        case .failure(let error):
+            imageBatchMessage = error.message
+        }
+    }
+
+    private func resumeImageBatch() {
+        switch ImageBatchEditStore.shared.resume(jobID: jobID) {
+        case .success(let outcome):
+            imageBatchMessage = String(localized: "Resume started as job \(outcome.jobID.uuidString).")
         case .failure(let error):
             imageBatchMessage = error.message
         }

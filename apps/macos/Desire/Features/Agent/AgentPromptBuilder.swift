@@ -66,6 +66,22 @@ enum AgentPromptBuilder {
         StorageRoot.downloadsDirectory?.path
     }
 
+    /// `<skills>` 索引段（v0.9.52 A-23 抽出：compose 与 /diag/skills-section 共用同一份，
+    /// 消费点只传 enabledSkills）。空列表返回 nil（整层省略）。
+    static func skillsSection(_ skills: [(name: String, description: String)]) -> String? {
+        guard !skills.isEmpty else { return nil }
+        let lines = skills.prefix(30)
+            .map { "- \($0.name): \($0.description)" }
+            .joined(separator: "\n")
+        return """
+        <skills>
+        \(lines)
+        Before performing a task that matches a skill, call useSkill(name) \
+        to load its full instructions.
+        </skills>
+        """
+    }
+
     static func compose(_ input: Input) -> String {
         var sections: [String] = []
 
@@ -118,17 +134,8 @@ enum AgentPromptBuilder {
             sections.append("<user_memory>\n\(memory)\n</user_memory>")
         }
 
-        if !input.skills.isEmpty {
-            let lines = input.skills.prefix(30)
-                .map { "- \($0.name): \($0.description)" }
-                .joined(separator: "\n")
-            sections.append("""
-            <skills>
-            \(lines)
-            Before performing a task that matches a skill, call useSkill(name) \
-            to load its full instructions.
-            </skills>
-            """)
+        if let skillsBlock = skillsSection(input.skills) {
+            sections.append(skillsBlock)
         }
 
         // 代码统管的操作惯例（跨工具套路，不依赖用户是否改过 identity 提示词）：

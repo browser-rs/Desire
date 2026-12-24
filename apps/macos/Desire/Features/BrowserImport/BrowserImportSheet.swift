@@ -17,6 +17,7 @@ struct BrowserImportSheet: View {
     @State private var report: BrowserImportReport?
     @State private var includeBookmarks = true
     @State private var includeHistory = true
+    @State private var includeReadingList = true
     @State private var includeSettings = false
     @State private var errorText: String?
     @State private var csvRequest: CSVImportSheet.Request?
@@ -152,6 +153,9 @@ struct BrowserImportSheet: View {
             HStack(spacing: 18) {
                 countPill("Bookmarks", preview.bookmarkCount)
                 countPill("History", preview.historyCount)
+                if preview.readingListCount > 0 {
+                    countPill("Reading List", preview.readingListCount)
+                }
                 if !preview.settings.isEmpty {
                     countPill("Settings", preview.settings.startupURLs.count + (preview.settings.homePage == nil ? 0 : 1))
                 }
@@ -160,6 +164,10 @@ struct BrowserImportSheet: View {
                 .disabled(preview.bookmarkCount == 0)
             Toggle("History", isOn: $includeHistory)
                 .disabled(preview.historyCount == 0)
+            if preview.readingListCount > 0 {
+                Toggle("Reading List", isOn: $includeReadingList)
+                    .accessibilityIdentifier("browserImport.readingList")
+            }
             Toggle("Homepage & startup pages", isOn: $includeSettings)
                 .disabled(preview.settings.isEmpty)
             if !preview.warnings.isEmpty {
@@ -176,7 +184,7 @@ struct BrowserImportSheet: View {
                 Spacer()
                 Button("Import") { runImport(preview) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!includeBookmarks && !includeHistory && !includeSettings)
+                    .disabled(!includeBookmarks && !includeHistory && !includeSettings && !(includeReadingList && preview.readingListCount > 0))
             }
         }
         .padding(12)
@@ -203,6 +211,7 @@ struct BrowserImportSheet: View {
         preview = BrowserImportService.preview(profile)
         includeBookmarks = (preview?.bookmarkCount ?? 0) > 0
         includeHistory = (preview?.historyCount ?? 0) > 0
+        includeReadingList = (preview?.readingListCount ?? 0) > 0
         includeSettings = !(preview?.settings.isEmpty ?? true)
     }
 
@@ -250,7 +259,9 @@ struct BrowserImportSheet: View {
             includeSettings: includeSettings,
             settings: settings,
             bookmarkStore: app.bookmarkStore,
-            historyStore: app.historyStore)
+            historyStore: app.historyStore,
+            readingListStore: app.readingListStore,
+            includeReadingList: includeReadingList)
     }
 
     @ViewBuilder
@@ -263,6 +274,9 @@ struct BrowserImportSheet: View {
                 countPill("Bookmarks", report.bookmarksImported)
                 countPill("Duplicates skipped", report.bookmarksSkipped)
                 countPill("History", report.historyImported)
+                if report.readingListImported > 0 || report.readingListSkipped > 0 {
+                    countPill("Reading List", report.readingListImported)
+                }
                 if !report.settingsApplied.isEmpty {
                     countPill("Settings", report.settingsApplied.count)
                 }

@@ -566,7 +566,7 @@ final class AgentCrewStore: ObservableObject {
         let memoryBlock = await AgentMemoryStore.shared.promptBlock(
             excluding: nil, currentHost: URL(string: tab.urlString)?.host,
             query: worker.instruction).block
-        let skillsNote = SkillStore.shared.skills.prefix(12)
+        let skillsNote = SkillStore.shared.enabledSkills.prefix(12)
             .map { "- \($0.name): \($0.description)" }
             .joined(separator: "\n")
         // 角色化（v0.9.24 ②-1）：只覆盖本 worker 的提示与模型视图。

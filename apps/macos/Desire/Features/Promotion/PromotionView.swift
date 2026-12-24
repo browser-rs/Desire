@@ -45,6 +45,11 @@ struct PromotionView: View {
     @ObservedObject private var dppAdapters = DPPAdapterStore.shared
     @State private var dppStudioRequest: DPPStudioRequest?
     @State private var accountChecks: [String: PromotionAccountHealth.Assessment] = [:]
+    /// 账号健康结果持久化（v0.9.52 P-24）：跨离开页面/重启保留；按 accountID+host。
+    @ObservedObject private var healthStore = PromotionAccountHealthStore.shared
+    @State private var healthBatchRunning = false
+    @State private var healthBatchCancel = false
+    @State private var healthBatchProgress: (done: Int, total: Int) = (0, 0)
     @State private var checkingHosts: Set<String> = []
     @State private var healthAccountSelections: [String: UUID] = [:]
     @State private var runbookCampaign: PromotionCampaign?
@@ -689,6 +694,26 @@ struct PromotionView: View {
             HStack(spacing: 6) {
                 sectionHeader(String(localized: "DPP Ops"), count: channels.count)
                 Spacer()
+                if healthBatchRunning {
+                    HStack(spacing: 4) {
+                        ProgressView().controlSize(.mini)
+                        Text(verbatim: "\(healthBatchProgress.done)/\(healthBatchProgress.total)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(String(localized: "Cancel")) { healthBatchCancel = true }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .accessibilityIdentifier("ops.health.checkAll.cancel")
+                } else {
+                    Button(String(localized: "Check All")) { checkAllAccounts(channels: channels) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(appAccent)
+                        .disabled(!channels.contains { healthSelection(for: $0).accountID != nil })
+                        .help(String(localized: "Check all channels with selected accounts, in order"))
+                        .accessibilityIdentifier("ops.health.checkAll")
+                }
                 Button(String(localized: "Reload")) { dppAdapters.reload() }
                     .buttonStyle(.plain)
                     .font(.system(size: 10.5, weight: .medium))
@@ -711,6 +736,19 @@ struct PromotionView: View {
         let health = adapter.map { dppAdapters.health(of: $0.name) } ?? "ok"
         let selectedAccountID = healthAccountSelections[host]
         let candidateAccounts = store.accounts.filter(\.isActive)
+        // 持久化结果优先（v0.9.52 P-24）：选中账号 → 该账号+host 记录；未选 → 该 host 最新一条。
+        let persisted: PromotionAccountHealthStoreCore.Record? = {
+            if let id = selectedAccountID {
+                return healthStore.latest(accountID: id, host: host)
+            }
+            return healthStore.latestAnyAccount(host: host)
+        }()
+        let liveAssessment = accountChecks[host]
+        let assessment: PromotionAccountHealth.Assessment? = liveAssessment ?? persisted.map { record in
+            PromotionAccountHealth.Assessment(
+                state: PromotionAccountHealth.State(rawValue: record.state) ?? .unknown,
+                detail: record.detail, checkedAt: record.checkedAt, code: record.code)
+        }
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: adapter == nil ? "exclamationmark.triangle" : "checkmark.seal")
                 .font(.system(size: 12, weight: .medium))
@@ -756,13 +794,26 @@ struct PromotionView: View {
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
-                if let assessment = accountChecks[host] {
+                if let assessment {
                     HStack(spacing: 4) {
                         Image(systemName: assessment.state == .ready ? "checkmark.circle" : "info.circle")
                         Text(assessment.state.label)
                         if !assessment.detail.isEmpty {
                             Text("· " + assessment.detail)
                                 .lineLimit(2)
+                        }
+                        if let record = persisted, liveAssessment == nil {
+                            Text("· " + Self.relativeHealthTime(record.checkedAt))
+                                .foregroundStyle(.tertiary)
+                            if healthStore.isStale(record) {
+                                Text(String(localized: "Stale"))
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.orange)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.orange.opacity(0.12)))
+                                    .accessibilityIdentifier("ops.health.stale")
+                            }
                         }
                     }
                     .font(.system(size: 9.5))
@@ -862,15 +913,67 @@ struct PromotionView: View {
 
     private func checkAccount(channel: PromotionChannel, host: String, adapter: DPPAdapter?,
                               accountID: UUID?) {
-        guard let adapter, let accountID else { return }
+        guard let accountID else { return }
         checkingHosts.insert(host)
         accountChecks[host] = nil
         Task { @MainActor in
-            let result = await PromotionAccountHealthChecker.check(
-                channel: channel, accountID: accountID, adapter: adapter)
+            let result = await runHealthCheck(channel: channel, host: host,
+                                              adapter: adapter, accountID: accountID)
             checkingHosts.remove(host)
+            // 写进持久化 Store；内存态只作即时显示（离开页面/重启由 Store 保留）。
             accountChecks[host] = result
+            _ = healthStore.record(assessment: result, host: host, accountID: accountID)
         }
+    }
+
+    /// 执行一次只读健康检查（不写入 Store；调用方负责落盘）。
+    private func runHealthCheck(channel: PromotionChannel, host: String,
+                                adapter: DPPAdapter?, accountID: UUID)
+        async -> PromotionAccountHealth.Assessment {
+        await PromotionAccountHealthChecker.check(
+            channel: channel, accountID: accountID, adapter: adapter)
+    }
+
+    /// 某渠道当前选中的账号（healthAccountSelections[host]，缺省该渠道唯一活跃账号）。
+    private func healthSelection(for channel: PromotionChannel)
+        -> (accountID: UUID?, host: String, adapter: DPPAdapter?) {
+        let host = channelHost(channel)
+        let adapter = dppAdapters.adapters.first { !host.isEmpty && $0.matchesHost(host) }
+        if let selected = healthAccountSelections[host] { return (selected, host, adapter) }
+        let candidates = store.accounts.filter(\.isActive)
+        let unique = candidates.count == 1 ? candidates[0].id : nil
+        return (unique, host, adapter)
+    }
+
+    /// 顺序批量检查（v0.9.52 P-24）：并发 1；每完成一项立即落盘；取消后不再开下一个。
+    private func checkAllAccounts(channels: [PromotionChannel]) {
+        guard !healthBatchRunning else { return }
+        let work = channels.compactMap { channel -> (PromotionChannel, String, DPPAdapter?, UUID)? in
+            let selection = healthSelection(for: channel)
+            guard let accountID = selection.accountID else { return nil }
+            return (channel, selection.host, selection.adapter, accountID)
+        }
+        guard !work.isEmpty else { return }
+        healthBatchRunning = true
+        healthBatchCancel = false
+        healthBatchProgress = (0, work.count)
+        Task { @MainActor in
+            for (index, item) in work.enumerated() {
+                if healthBatchCancel { break }
+                let assessment = await runHealthCheck(
+                    channel: item.0, host: item.1, adapter: item.2, accountID: item.3)
+                _ = healthStore.record(assessment: assessment, host: item.1, accountID: item.3)
+                healthBatchProgress = (index + 1, work.count)
+            }
+            healthBatchRunning = false
+            healthBatchCancel = false
+        }
+    }
+
+    private static func relativeHealthTime(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 
     private func accountStateColor(_ state: PromotionAccountHealth.State) -> Color {

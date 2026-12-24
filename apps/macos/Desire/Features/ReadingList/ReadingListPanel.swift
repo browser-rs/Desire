@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ReadingListPanel: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
@@ -17,6 +19,10 @@ struct ReadingListPanel: View {
     /// 编辑标签的条目（非 nil = 弹 sheet）。
     @State private var tagEditing: ReadingListItem?
     @State private var hoveredID: UUID?
+    /// 导入 Sheet（v0.9.52 B-25）与清空确认。
+    @State private var showImportSheet = false
+    @State private var showClearConfirm = false
+    @State private var exportError: String?
 
     private var filteredItems: [ReadingListItem] {
         let cached = Set(store.items.filter { store.cacheURL(for: $0.id) != nil }.map(\.id))
@@ -100,11 +106,34 @@ struct ReadingListPanel: View {
                         .controlSize(.small)
                         .disabled(summarizer.isRunning)
                         .help(String(localized: "Summarize saved pages in the background (needs a configured AI profile)"))
-                        Button(String(localized: "Clear All"), role: .destructive) {
-                            store.clearAll()
+                        Menu {
+                            Button(String(localized: "All Items (JSON)…")) { exportList(scope: .all, format: .json) }
+                            Button(String(localized: "Current Filter (JSON)…")) { exportList(scope: .filtered, format: .json) }
+                            Button(String(localized: "Unread Only (JSON)…")) { exportList(scope: .unread, format: .json) }
+                            Divider()
+                            Button(String(localized: "All Items (HTML)…")) { exportList(scope: .all, format: .html) }
+                            Button(String(localized: "Current Filter (HTML)…")) { exportList(scope: .filtered, format: .html) }
+                        } label: {
+                            Label(String(localized: "Export…"), systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(store.items.isEmpty)
+                        .help(String(localized: "Export titles, links, tags and summaries — no offline copies"))
+                        .accessibilityIdentifier("readingList.export")
+                        Button(String(localized: "Import…")) {
+                            showImportSheet = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help(String(localized: "Import a .desire-readinglist or bookmarks HTML file"))
+                        .accessibilityIdentifier("readingList.import")
+                        Button(String(localized: "Clear All"), role: .destructive) {
+                            showClearConfirm = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("readingList.clear")
                     }
                     Button(String(localized: "Close")) { onClose() }
                         .buttonStyle(.bordered)
@@ -173,6 +202,50 @@ struct ReadingListPanel: View {
             footer: {})
         .sheet(item: $tagEditing) { item in
             ReadingListTagSheet(item: item, store: store)
+        }
+        .sheet(isPresented: $showImportSheet) {
+            ReadingListImportSheet()
+        }
+        .alert(String(localized: "Clear Reading List?"), isPresented: $showClearConfirm) {
+            Button(String(localized: "Clear All"), role: .destructive) {
+                store.clearAll()
+            }
+            .accessibilityIdentifier("readingList.clear.confirm")
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            let offline = store.items.filter { store.cacheURL(for: $0.id) != nil }.count
+            Text(String(format: String(localized: "This removes %lld saved item(s) and %lld offline cop(ies), and deletes them from other devices."),
+                        Int64(store.items.count), Int64(offline)))
+        }
+        .alert(String(localized: "Reading List Export Failed"), isPresented: Binding(
+            get: { exportError != nil },
+            set: { if !$0 { exportError = nil } })) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(exportError ?? "")
+        }
+    }
+
+    /// 导出当前阅读列表（v0.9.52 B-25）：全部/当前筛选/仅未读，JSON 或 HTML。
+    private func exportList(scope: ReadingListPortableCore.Scope, format: ReadingListPortableCore.Format) {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export Reading List")
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyyMMdd"
+        let ext = format == .json ? ReadingListPortableCore.fileExtension : "html"
+        panel.nameFieldStringValue = "ReadingList-\(stamp.string(from: Date())).\(ext)"
+        if format == .json, let type = UTType(filenameExtension: ReadingListPortableCore.fileExtension) {
+            panel.allowedContentTypes = [type]
+        } else {
+            panel.allowedContentTypes = [.html]
+        }
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let result = ReadingListPortableService.export(
+            to: url, scope: scope, format: format, query: searchText,
+            filter: listFilter, tag: tagFilter, overwrite: true)
+        if case .failure(let failure) = result {
+            exportError = failure.code
         }
     }
 

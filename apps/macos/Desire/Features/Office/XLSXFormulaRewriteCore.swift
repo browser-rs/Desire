@@ -295,6 +295,184 @@ nonisolated enum XLSXFormulaRewriteCore {
         return out
     }
 
+    // MARK: - Delete worksheet: references become #REF! (v0.9.52 O-25)
+
+    /// Rewrite a single formula expression, replacing references to the deleted
+    /// sheet with `#REF!` (single cells, ranges and 3D ranges that include the
+    /// deleted sheet). String literals and external workbook references stay
+    /// untouched. `rewrittenCount` counts replaced references.
+    static func rewriteDeleteFormula(_ raw: String, deletedName: String,
+                                     rewrittenCount: inout Int) throws -> String {
+        let chars = Array(raw)
+        var out = ""
+        var i = 0
+        let deleted = deletedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !deleted.isEmpty else { return raw }
+
+        func consumeCellRef(from start: Int) -> Int {
+            var j = start
+            // First cell token: letters/digits/$/.
+            var sawCell = false
+            while j < chars.count, chars[j].isLetter || chars[j].isNumber || chars[j] == "$" {
+                sawCell = true
+                j += 1
+            }
+            guard sawCell else { return start }
+            // Optional range `:cell` (possibly with $ and letters/digits).
+            if j < chars.count, chars[j] == ":" {
+                var k = j + 1
+                var sawSecond = false
+                while k < chars.count, chars[k].isLetter || chars[k].isNumber || chars[k] == "$" {
+                    sawSecond = true
+                    k += 1
+                }
+                if sawSecond { return k }
+                // `A1:` followed by something else — keep only the first cell? Excel would
+                // treat as invalid; treat as not-a-range and consume only the first cell.
+                return j
+            }
+            return j
+        }
+
+        func refReplacement(explicitEnd: Int) -> (String, Int) {
+            // Replace the sheet reference and any directly-following cell/range.
+            let after = consumeCellRef(from: explicitEnd)
+            return ("#REF!", after)
+        }
+
+        while i < chars.count {
+            let c = chars[i]
+            // Double-quoted string literal: copy verbatim.
+            if c == "\"" {
+                var j = i + 1
+                var closed = false
+                while j < chars.count {
+                    if chars[j] == "\"" {
+                        if j + 1 < chars.count, chars[j + 1] == "\"" { j += 2; continue }
+                        closed = true
+                        j += 1
+                        break
+                    }
+                    j += 1
+                }
+                guard closed else { throw Failure.formulaSyntax("unterminated formula string") }
+                out.append(contentsOf: chars[i..<j])
+                i = j
+                continue
+            }
+            // Quoted sheet identifier.
+            if c == "'" {
+                if let first = try parseQuoted(from: chars, at: i) {
+                    if first.next < chars.count, chars[first.next] == "!" {
+                        let end = first.next + 1
+                        let ext = isExternal(first.name)
+                        var hit = false
+                        if first.name.contains(":") {
+                            let parts = first.name.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                            if parts.count == 2 {
+                                let a = String(parts[0]), b = String(parts[1])
+                                hit = !isExternal(a) && !isExternal(b)
+                                    && (equalsSheet(a, deleted) || equalsSheet(b, deleted))
+                            }
+                        } else if !ext {
+                            hit = equalsSheet(first.name, deleted)
+                        }
+                        if hit {
+                            let (repl, nextIndex) = refReplacement(explicitEnd: end)
+                            out += repl
+                            rewrittenCount += 1
+                            i = nextIndex
+                            continue
+                        }
+                        out.append(contentsOf: chars[i..<end])
+                        i = end
+                        continue
+                    }
+                    if first.next < chars.count, chars[first.next] == ":" {
+                        if let second = try parseIdentifier(from: chars, at: first.next + 1),
+                           second.next < chars.count, chars[second.next] == "!" {
+                            let end = second.next + 1
+                            let ext = isExternal(first.name) || isExternal(second.name)
+                            let hit = !ext && (equalsSheet(first.name, deleted) || equalsSheet(second.name, deleted))
+                            if hit {
+                                let (repl, nextIndex) = refReplacement(explicitEnd: end)
+                                out += repl
+                                rewrittenCount += 1
+                                i = nextIndex
+                                continue
+                            }
+                            out.append(contentsOf: chars[i..<end])
+                            i = end
+                            continue
+                        }
+                    }
+                    out.append(contentsOf: chars[i..<first.next])
+                    i = first.next
+                    continue
+                }
+                out.append(c)
+                i += 1
+                continue
+            }
+            // Unquoted identifier or 3D start.
+            if isIdentChar(c) {
+                guard let first = parseUnquoted(from: chars, at: i) else {
+                    out.append(c); i += 1; continue
+                }
+                if first.next < chars.count, chars[first.next] == "!" {
+                    let end = first.next + 1
+                    let precededByExternal = i > 0 && chars[i - 1] == "]"
+                    let hit = !precededByExternal && !isExternal(first.name)
+                        && equalsSheet(first.name, deleted)
+                    if hit {
+                        let (repl, nextIndex) = refReplacement(explicitEnd: end)
+                        out += repl
+                        rewrittenCount += 1
+                        i = nextIndex
+                        continue
+                    }
+                    out.append(contentsOf: chars[i..<end])
+                    i = end
+                    continue
+                }
+                if first.next < chars.count, chars[first.next] == ":" {
+                    if let second = try parseIdentifier(from: chars, at: first.next + 1),
+                       second.next < chars.count, chars[second.next] == "!" {
+                        let end = second.next + 1
+                        let ext = isExternal(first.name) || isExternal(second.name)
+                        let hit = !ext && (equalsSheet(first.name, deleted) || equalsSheet(second.name, deleted))
+                        if hit {
+                            let (repl, nextIndex) = refReplacement(explicitEnd: end)
+                            out += repl
+                            rewrittenCount += 1
+                            i = nextIndex
+                            continue
+                        }
+                        out.append(contentsOf: chars[i..<end])
+                        i = end
+                        continue
+                    }
+                }
+                out.append(contentsOf: chars[i..<first.next])
+                i = first.next
+                continue
+            }
+            out.append(c)
+            i += 1
+            if rewrittenCount > maxFormulaReferences {
+                throw Failure.formulaRewriteLimit
+            }
+        }
+        return out
+    }
+
+    static func containsDeleteReference(_ formula: String, deletedName: String) -> Bool {
+        var count = 0
+        let rewritten = (try? rewriteDeleteFormula(formula, deletedName: deletedName,
+                                                    rewrittenCount: &count)) ?? formula
+        return count > 0 || rewritten != formula
+    }
+
     static func containsReference(_ formula: String, oldName: String) -> Bool {
         var count = 0
         let rewritten = (try? rewriteFormula(formula, oldName: oldName, newName: "__probe__",
@@ -511,5 +689,99 @@ nonisolated enum XLSXFormulaRewriteCore {
         stats.changedParts = rewrittenParts.count
         return Plan(workbookXML: rewrittenParts["xl/workbook.xml"] ?? workbookXML,
                     rewrittenParts: rewrittenParts, stats: stats)
+    }
+
+    // MARK: - Delete worksheet rewrite (v0.9.52 O-25)
+
+    struct DeletePreview: Equatable, Sendable {
+        var referencingParts: [String]
+        var referenceCount: Int
+        var unsupported: String?
+        var truncated: Bool
+    }
+
+    /// Delete a worksheet's formulas: rewrite all references to `deletedName`
+    /// into `#REF!` across workbook definedName, worksheets, tables, CF/DV.
+    /// Unsupported carriers (charts/pivots/...) that reference the sheet throw
+    /// `formulaUnsupported` (fail-closed, zero writes).
+    static func rewriteDelete(workbookXML: String, sheetParts: [String: String],
+                              tableParts: [String: String], otherParts: [String: String],
+                              deletedName: String) throws -> Plan {
+        var totalBytes = workbookXML.utf8.count
+        for value in sheetParts.values { totalBytes += value.utf8.count }
+        for value in tableParts.values { totalBytes += value.utf8.count }
+        for value in otherParts.values { totalBytes += value.utf8.count }
+        guard totalBytes <= maxTotalXMLBytes else { throw Failure.formulaRewriteLimit }
+
+        var stats = Stats()
+        var rewrittenParts: [String: String] = [:]
+        var totalRefs = 0
+
+        let workbookTransform: (String, String) throws -> (String, Bool) = { text, _ in
+            var count = 0
+            let next = try rewriteDeleteFormula(text, deletedName: deletedName, rewrittenCount: &count)
+            stats.rewrittenReferences += count
+            totalRefs += count
+            return (next, count > 0)
+        }
+        let (wbNext, wbElements, wbChanged) = try rewriteElements(
+            workbookXML, tags: ["definedName"], transform: workbookTransform)
+        stats.definedNames = wbElements
+        if wbChanged > 0 { rewrittenParts["xl/workbook.xml"] = wbNext }
+
+        for (part, xml) in sheetParts.sorted(by: { $0.key < $1.key }) {
+            let transform: (String, String) throws -> (String, Bool) = { text, tag in
+                var count = 0
+                let next = try rewriteDeleteFormula(text, deletedName: deletedName, rewrittenCount: &count)
+                stats.rewrittenReferences += count
+                totalRefs += count
+                if tag == "formula1" || tag == "formula2" { stats.validationFormulas += 1 }
+                else if tag == "formula" { stats.conditionalFormulas += 1 }
+                return (next, count > 0)
+            }
+            let (next, elements, changed) = try rewriteElements(xml, tags: Set(worksheetTags), transform: transform)
+            stats.formulaElements += elements
+            if changed > 0 { rewrittenParts[part] = next }
+            if totalRefs > maxFormulaReferences { throw Failure.formulaRewriteLimit }
+        }
+        for (part, xml) in tableParts.sorted(by: { $0.key < $1.key }) {
+            let transform: (String, String) throws -> (String, Bool) = { text, _ in
+                var count = 0
+                let next = try rewriteDeleteFormula(text, deletedName: deletedName, rewrittenCount: &count)
+                stats.rewrittenReferences += count
+                totalRefs += count
+                stats.tableFormulas += 1
+                return (next, count > 0)
+            }
+            let (next, _, changed) = try rewriteElements(xml, tags: Set(tableTags), transform: transform)
+            if changed > 0 { rewrittenParts[part] = next }
+            if totalRefs > maxFormulaReferences { throw Failure.formulaRewriteLimit }
+        }
+        for (part, xml) in otherParts.sorted(by: { $0.key < $1.key }) {
+            try scanUnsupportedPart(xml, part: part, oldName: deletedName)
+        }
+        stats.changedParts = rewrittenParts.count
+        return Plan(workbookXML: rewrittenParts["xl/workbook.xml"] ?? workbookXML,
+                    rewrittenParts: rewrittenParts, stats: stats)
+    }
+
+    /// Read-only preview of what `rewriteDelete` would touch.
+    static func previewDelete(workbookXML: String, sheetParts: [String: String],
+                              tableParts: [String: String], otherParts: [String: String],
+                              deletedName: String) -> DeletePreview {
+        do {
+            let plan = try rewriteDelete(workbookXML: workbookXML, sheetParts: sheetParts,
+                                          tableParts: tableParts, otherParts: otherParts,
+                                          deletedName: deletedName)
+            return DeletePreview(referencingParts: plan.rewrittenParts.keys.sorted(),
+                                 referenceCount: plan.stats.rewrittenReferences,
+                                 unsupported: nil, truncated: false)
+        } catch let failure as Failure {
+            return DeletePreview(referencingParts: [], referenceCount: 0,
+                                 unsupported: failure.detail, truncated: false)
+        } catch {
+            return DeletePreview(referencingParts: [], referenceCount: 0,
+                                 unsupported: String(describing: error), truncated: false)
+        }
     }
 }

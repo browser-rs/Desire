@@ -58,6 +58,7 @@ struct BrowserImportSettings: Equatable {
 struct BrowserImportPreview {
     var bookmarks: [Bookmark] = []
     var history: [ImportedHistoryEntry] = []
+    var readingList: [SafariBookmarksParser.ReadingEntry] = []
     var settings = BrowserImportSettings()
     var warnings: [String] = []
 
@@ -68,6 +69,7 @@ struct BrowserImportPreview {
         return leaves(bookmarks)
     }
     var historyCount: Int { history.count }
+    var readingListCount: Int { readingList.count }
 }
 
 /// 导入结果（UI 报告/桥回包）。
@@ -76,6 +78,8 @@ struct BrowserImportReport {
     var bookmarksSkipped = 0
     var historyImported = 0
     var historySkipped = 0
+    var readingListImported = 0
+    var readingListSkipped = 0
     var settingsApplied: [String] = []
     var warnings: [String] = []
 }

@@ -1030,9 +1030,30 @@ struct SpreadsheetViewerView: View {
 
     private func deleteSheetPrompt() {
         guard let current = sheets.first(where: { $0.index == activeSheetIndex }) else { return }
+        // v0.9.52 O-25：删除前只读预检引用。引用会被改写为 #REF!；图表/透视等
+        // 不支持载体直接提示且不删除（fail-closed）。
+        var preview: XLSXFormulaRewriteCore.DeletePreview?
+        if isXLSX {
+            preview = try? XLSXSheetStructureService.previewDelete(path: fileURL.path, ordinal: activeSheetIndex)
+        }
+        if let preview, preview.unsupported != nil {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(format: String(localized: "Cannot safely delete worksheet “%@”"), current.name)
+            alert.informativeText = String(localized: "Charts, pivots or other unsupported parts still reference this worksheet. No changes were made.")
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.runModal()
+            return
+        }
         let alert = NSAlert()
         alert.messageText = String(format: String(localized: "Delete worksheet “%@”?"), current.name)
-        alert.informativeText = String(localized: "A backup is kept in Office backup history; the other worksheets are not changed.")
+        if let preview, preview.referenceCount > 0 {
+            alert.informativeText = String(
+                format: String(localized: "%lld formula reference(s) will be rewritten to #REF!. A backup is kept in Office backup history."),
+                Int64(preview.referenceCount))
+        } else {
+            alert.informativeText = String(localized: "A backup is kept in Office backup history; the other worksheets are not changed.")
+        }
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -1041,16 +1062,18 @@ struct SpreadsheetViewerView: View {
         let next = remaining.first(where: { $0 > activeSheetIndex })
             ?? remaining.last(where: { $0 < activeSheetIndex })
             ?? activeSheetIndex
-        performSheetOp(.delete(activeSheetIndex), activeAfter: next)
+        performSheetOp(.delete(activeSheetIndex), activeAfter: next, rewriteReferences: true)
     }
 
-    private func performSheetOp(_ op: XLSXSheetStructureService.Op, activeAfter: Int) {
+    private func performSheetOp(_ op: XLSXSheetStructureService.Op, activeAfter: Int,
+                                rewriteReferences: Bool = false) {
         if hasUnsavedChanges {
             let result = saveWithResult()
             guard result["ok"] as? Bool == true else { return }
         }
         do {
-            let outcome = try XLSXSheetStructureService.perform(path: fileURL.path, op: op)
+            let outcome = try XLSXSheetStructureService.perform(
+                path: fileURL.path, op: op, rewriteReferences: rewriteReferences)
             let refs = outcome.sheets
             sheetRefs = refs
             let visible = refs.filter { $0.visibility == .visible }

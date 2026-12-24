@@ -1578,9 +1578,12 @@ class AgentSessionStore: ObservableObject {
                 appendLocalAssistant(String(localized: "No interrupted turn in this conversation."))
             }
         case "skills":
-            let skills = SkillStore.shared.skills
+            let skills = SkillStore.shared.enabledSkills
+            let disabledCount = SkillStore.shared.disabledNames.count
             appendLocalAssistant(skills.isEmpty
-                ? String(localized: "No skills installed.")
+                ? (disabledCount > 0
+                   ? String(localized: "All skills are disabled — enable them in Skills.")
+                   : String(localized: "No skills installed."))
                 : "\(skills.count) 个技能：\n" + skills.map { "/useSkill \($0.name) — \($0.description)" }.joined(separator: "\n"))
         case "memory":
             let memory = AgentMemoryStore.shared
@@ -2505,8 +2508,9 @@ class AgentSessionStore: ObservableObject {
     private func preloadSkillIfRepeated(for text: String) {
         guard preference.skillAutoLoad, SkillTrigger.isEligible(text),
               let hit = SkillStore.shared.triggerMatch(for: text) else { return }
-        // 声明了参数槽位的技能不直通：直通填不了参数，保持现状（模型自己加载并询问）。
-        guard let skill = SkillStore.shared.skills.first(where: { $0.name == hit.skill }),
+        // 停用技能不直通（双保险）；声明了参数槽位的技能不直通：直通填不了参数，保持现状。
+        guard SkillStore.shared.isEnabled(hit.skill),
+              let skill = SkillStore.shared.skills.first(where: { $0.name == hit.skill }),
               skill.vars.isEmpty else { return }
         let runs = (SkillStore.shared.usage[hit.skill]?.count ?? 0) + 1
         let banner = "[重复任务 · 已自动加载技能「\(hit.skill)」（第 \(runs) 次执行）] "
@@ -3251,7 +3255,7 @@ class AgentSessionStore: ObservableObject {
                 query: retrievalQuery,
                 profileID: profileID
             )
-            let skills = SkillStore.shared.skills.map { ($0.name, $0.description) }
+            let skills = SkillStore.shared.enabledSkills.map { ($0.name, $0.description) }
             // 被用户关掉的工具不进索引（v0.9.21 ②-1）——模型看不见就不会去试。
             let tools = BrowserToolProvider.promptInventory(
                 for: (BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
@@ -3369,7 +3373,8 @@ class AgentSessionStore: ObservableObject {
             String((effectiveAgentPersona ?? "").hashValue),
             effectiveMode.rawValue,
             String(AgentMemoryStore.shared.factsSnapshot.count),
-            String(SkillStore.shared.skills.count),
+            String(SkillStore.shared.enabledSkills.count),
+            SkillStore.shared.disabledFingerprint,
             String(MCPStore.shared.toolDefs.count),
             currentHost ?? "",
             String(retrievalQuery.hashValue),
@@ -5130,7 +5135,7 @@ class AgentSessionStore: ObservableObject {
             outputRules: preference.outputRules,
             answerLength: preference.answerLength,
             memoryBlock: nil,
-            skills: SkillStore.shared.skills.map { ($0.name, $0.description) },
+            skills: SkillStore.shared.enabledSkills.map { ($0.name, $0.description) },
             tools: BrowserToolProvider.promptInventory(for: Self.subagentToolDefs),
             workspacePath: SystemCommandStore.shared.workingDirectory.path,
             downloadsPath: AgentPromptBuilder.downloadsPath,
@@ -5528,6 +5533,7 @@ class AgentSessionStore: ObservableObject {
         guard currentTurnOrigin == .user, let correction = currentTurnUserText,
               SkillCorrectionCore.isCorrection(correction),
               let context = SkillCorrectionCore.context(in: messages, correction: correction),
+              SkillStore.shared.isEnabled(context.skill),
               let skill = SkillStore.shared.skills.first(where: { $0.name == context.skill }),
               let skillText = SkillStore.shared.body(for: skill.name) else { return }
         guard preference.memoryLearning else { return }

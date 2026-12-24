@@ -49,6 +49,7 @@ struct ImageEditorView: View {
     @State private var showCanvasSize = false
     @State private var showBatchEXIFSheet = false
     @State private var showBatchWatermarkSheet = false
+    @State private var showBatchEditSheet = false
     @State private var showProjectAuditSheet = false
     @State private var showSourceRelinkSheet = false
     @State private var showPresetLibrary = false
@@ -151,6 +152,9 @@ struct ImageEditorView: View {
         }
         .sheet(isPresented: $showBatchWatermarkSheet) {
             ImageBatchWatermarkSheet()
+        }
+        .sheet(isPresented: $showBatchEditSheet) {
+            ImageBatchEditSheet()
         }
         .sheet(isPresented: $showBatchEXIFSheet) {
             ImageBatchEXIFSheet()
@@ -486,6 +490,8 @@ struct ImageEditorView: View {
                 Button(String(localized: "Batch EXIF / Privacy…")) { showBatchEXIFSheet = true }
                 Button(String(localized: "Batch Watermark…")) { showBatchWatermarkSheet = true }
                     .accessibilityIdentifier("image.batchWatermark.open")
+                Button(String(localized: "Batch Edit a Folder…")) { showBatchEditSheet = true }
+                    .accessibilityIdentifier("image.batchEdit.open")
                 Button(String(localized: "Project Health…")) { showProjectAuditSheet = true }
                     .accessibilityIdentifier("image.project.health")
                 Button(String(localized: "Preset Library…")) { showPresetLibrary = true }

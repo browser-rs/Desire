@@ -60,8 +60,12 @@ final class VideoEditorStore: ObservableObject {
     /// 打开编辑器时发现了崩溃/强杀留下的草稿（UI 提示恢复/丢弃）。
     @Published var pendingDraftNotice = false
     private var draftTask: Task<Void, Never>?
-    /// 草稿键：工程文件路径；未保存工程 = "untitled"（ImagePro 同款语义）。
-    var draftSourceKey: String { projectFileURL?.path ?? "untitled" }
+    /// 草稿键：工程文件路径；未保存工程 = 本会话唯一键 `untitled-<sessionID>`
+    /// （v0.9.52 V-24：多个未保存会话不再共用 "untitled" 互相覆盖；旧 "untitled"
+    /// 由 init 一次性迁移到首个无己键会话，对齐 ImagePro I-16）。
+    var draftSourceKey: String {
+        projectFileURL?.path ?? VideoDraftIndexCore.sessionKey(sessionID: sessionID)
+    }
 
     func activate() {
         Self.registry.add(self)
@@ -74,6 +78,9 @@ final class VideoEditorStore: ObservableObject {
         if let url {
             pendingDraftNotice = VideoEditorDraft.exists(for: url.path)
         }
+        // 新键盘对应的工程路径变化时，草稿清单索引的 current 标记随之更新；
+        // 索引写入是 best-effort，不阻塞 UI。
+        if url == nil { pendingDraftNotice = false }
     }
 
     /// 命令路由：`session`/`file` 优先，都没给才回落 active。**显式给了却没
@@ -350,7 +357,11 @@ final class VideoEditorStore: ObservableObject {
             .store(in: &cancellables)
         // 崩溃/强杀留下的未保存工程：不自动套用（可能不是用户想要的那个），
         // 由视图上的提示条让用户选恢复/丢弃。
-        if VideoEditorDraft.exists(for: "untitled") {
+        // v0.9.52 V-24：每会话独立键；旧版本遗留的全局 "untitled" 只在首个无己键
+        // 会话里一次性迁移接管（读旧 → 写新键 → 删旧键）。
+        if VideoEditorDraft.exists(for: draftSourceKey) {
+            pendingDraftNotice = true
+        } else if VideoEditorDraft.migrateLegacyUntitled(to: draftSourceKey) {
             pendingDraftNotice = true
         }
         // 代理集合变化（就绪/移除/清空）→ 重建预览（切代理或回退原片；导出始终用原片）。
@@ -590,7 +601,10 @@ final class VideoEditorStore: ObservableObject {
         draftTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self, !Task.isCancelled else { return }
-            _ = VideoEditorDraft.save(self.project, for: self.draftSourceKey)
+            let key = self.draftSourceKey
+            guard VideoEditorDraft.save(self.project, for: key) else { return }
+            VideoDraftLibrary.note(sourceKey: key, title: self.project.title,
+                                   projectPath: self.projectFileURL?.path)
         }
     }
 
@@ -608,6 +622,7 @@ final class VideoEditorStore: ObservableObject {
         setPlayhead(0)
         rebuildPreview()
         VideoEditorDraft.remove(for: draftSourceKey)
+        VideoDraftLibrary.forget(sourceKey: draftSourceKey)
         pendingDraftNotice = false
         return true
     }
@@ -615,7 +630,24 @@ final class VideoEditorStore: ObservableObject {
     /// 丢弃草稿。
     func discardDraft() {
         VideoEditorDraft.remove(for: draftSourceKey)
+        VideoDraftLibrary.forget(sourceKey: draftSourceKey)
         pendingDraftNotice = false
+    }
+
+    /// 从草稿清单载入一条草稿（v0.9.52 V-24）：只设内存工程，不写工程文件；
+    /// 默认以未命名载入（`projectFileURL = nil`），后续保存需用户显式选路径，
+    /// 避免误覆盖别的工程。返回 false = 文件缺失/损坏（当前工程不变）。
+    @discardableResult
+    func loadDraftFromLibrary(keyHash: String) -> Bool {
+        guard let loaded = VideoDraftLibrary.loadProject(keyHash: keyHash) else { return false }
+        player.pause()
+        loadProjectSnapshot(loaded)
+        noteProjectFile(nil)
+        VideoEditorDraft.remove(for: draftSourceKey)
+        VideoDraftLibrary.forget(sourceKey: draftSourceKey)
+        pendingDraftNotice = false
+        VideoDraftLibrary.note(sourceKey: draftSourceKey, title: loaded.title, projectPath: nil)
+        return true
     }
 
     private func pushUndo() {
@@ -2302,8 +2334,10 @@ final class VideoEditorStore: ObservableObject {
             let previousKey = draftSourceKey
             noteProjectFile(target)
             VideoEditorDraft.remove(for: draftSourceKey)
+            VideoDraftLibrary.forget(sourceKey: draftSourceKey)
             if previousKey != draftSourceKey {
                 VideoEditorDraft.remove(for: previousKey)
+                VideoDraftLibrary.forget(sourceKey: previousKey)
             }
             pendingDraftNotice = false
         }
@@ -2321,8 +2355,10 @@ final class VideoEditorStore: ObservableObject {
             loadProjectSnapshot(restored.project)
             noteProjectFile(targetURL)
             VideoEditorDraft.remove(for: draftSourceKey)
+            VideoDraftLibrary.forget(sourceKey: draftSourceKey)
             if previousKey != draftSourceKey {
                 VideoEditorDraft.remove(for: previousKey)
+                VideoDraftLibrary.forget(sourceKey: previousKey)
             }
             pendingDraftNotice = false
         }
@@ -2333,6 +2369,8 @@ final class VideoEditorStore: ObservableObject {
         guard let data = try? Data(contentsOf: url),
               let loaded = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) else { return }
         loadProjectSnapshot(loaded)
+        // v0.9.52 V-24：UI 与桥统一在 Store 内维护 projectFileURL/草稿提示。
+        noteProjectFile(url)
     }
 
     /// 载入工程快照（.dtl 或已映射到包内素材的 .dtlpack；v0.9.38 V-10）。
@@ -2370,6 +2408,9 @@ final class VideoEditorStore: ObservableObject {
         sourceUndoStack = []
         canUndo = false
         setPlayhead(0)
+        // v0.9.52 V-24：新建工程回到本会话的未命名草稿键并清恢复提示。
+        noteProjectFile(nil)
+        pendingDraftNotice = false
         rebuildPreview()
     }
 

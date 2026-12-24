@@ -23,6 +23,7 @@ final class ImageBatchEditStore: ObservableObject {
         case manifestMissing
         case manifestInvalid
         case noFailedItems
+        case noRemainingItems
         case manifestWriteFailed(String)
 
         var code: String {
@@ -33,6 +34,7 @@ final class ImageBatchEditStore: ObservableObject {
             case .manifestMissing: return "manifest-missing"
             case .manifestInvalid: return "manifest-invalid"
             case .noFailedItems: return "no-failed-items"
+            case .noRemainingItems: return "no-remaining-items"
             case .manifestWriteFailed: return "manifest-write-failed"
             }
         }
@@ -45,6 +47,7 @@ final class ImageBatchEditStore: ObservableObject {
             case .manifestMissing: return String(localized: "No manifest exists for that batch edit.")
             case .manifestInvalid: return String(localized: "The batch edit manifest is invalid.")
             case .noFailedItems: return String(localized: "There are no failed items to retry.")
+            case .noRemainingItems: return String(localized: "There are no cancelled items to continue.")
             case .manifestWriteFailed(let detail):
                 return String(localized: "Could not write the manifest") + ": \(detail)"
             }
@@ -68,6 +71,7 @@ final class ImageBatchEditStore: ObservableObject {
                 "folder": folder,
                 "outputDir": outputDir,
                 "format": operation.format,
+                "version": ImageBatchEditManifestCore.currentVersion,
                 "summary": summary.bridgeJSON,
                 "items": items.map { item -> [String: Any] in
                     var row: [String: Any] = [
@@ -75,7 +79,13 @@ final class ImageBatchEditStore: ObservableObject {
                         "source": item.sourceRelativePath,
                         "state": item.state.rawValue,
                         "attempts": item.attempts,
+                        "override": !(item.override == nil),
+                        "effectiveSource": ImageBatchEditManifestCore.effectiveSource(for: item),
                     ]
+                    if let override = item.override,
+                       let code = ImageBatchEditManifestCore.overrideValidationCode(override) {
+                        row["invalidOverrideCode"] = code
+                    }
                     if let output = item.outputRelativePath {
                         row["output"] = output
                     } else {
@@ -181,6 +191,152 @@ final class ImageBatchEditStore: ObservableObject {
                     manifest: manifest, indices: indices)
         return .success(RetryOutcome(jobID: newJob, retryOf: jobID,
                                      retried: indices.count, kept: kept))
+    }
+
+    /// 取消后继续剩余项（v0.9.52 I-23）：只重跑 `cancelled`/`pending` 项；done 产物
+    /// 不重跑也不覆盖；failed 仍由 `retryFailed` 处理。新 Job（retryOf 原 job）。
+    func resume(jobID: UUID) -> Result<RetryOutcome, RetryFailure> {
+        guard let job = JobStore.shared.job(id: jobID) else {
+            return .failure(.invalidJob)
+        }
+        guard job.source == "image-batch-edit" else {
+            return .failure(.notImageBatch)
+        }
+        guard !job.state.isActive else {
+            return .failure(.jobActive)
+        }
+        guard let outputPath = job.artifactURL, !outputPath.isEmpty else {
+            return .failure(.manifestMissing)
+        }
+        let outputDir = URL(fileURLWithPath: outputPath)
+        let manifest: ImageBatchEditManifestCore.Manifest
+        switch loadManifest(outputDir: outputDir) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): manifest = value
+        }
+        let indices = ImageBatchEditManifestCore.resumeIndices(manifest)
+        guard !indices.isEmpty else { return .failure(.noRemainingItems) }
+        let kept = ImageBatchEditManifestCore.summary(manifest).done
+        let newJob = JobStore.shared.start(
+            title: job.title, kind: .office, detail: String(localized: "Continuing remaining items…"),
+            source: "image-batch-edit", conversationID: job.conversationID,
+            retryOf: jobID, traceID: job.traceID ?? jobID)
+        let folder = URL(fileURLWithPath: manifest.folder)
+        launchRetry(jobID: newJob, folder: folder, outputDir: outputDir,
+                    manifest: manifest, indices: indices)
+        return .success(RetryOutcome(jobID: newJob, retryOf: jobID,
+                                     retried: indices.count, kept: kept))
+    }
+
+    // MARK: - Per-item overrides (v0.9.52 I-23)
+
+    /// 为单项设置/清空覆盖参数（`operation == nil` 即清空）。运行中 `job-active` 零写；
+    /// done 项 `item-done`；无效参数 `invalid-override`。
+    func updateOverride(jobID: UUID, itemID: UUID,
+                        operation: ImageBatchEditManifestCore.Operation?)
+        -> Result<Void, ImageBatchEditManifestCore.OverrideFailure> {
+        switch prepareManifestForEdit(jobID: jobID) {
+        case .failure(let gate):
+            return .failure(gate.mapFailure())
+        case .success(let context):
+            var manifest = context.manifest
+            let result: Result<Void, ImageBatchEditManifestCore.OverrideFailure>
+            if let operation {
+                result = ImageBatchEditManifestCore.setOverride(itemID: itemID, operation: operation, in: &manifest)
+            } else {
+                switch ImageBatchEditManifestCore.clearOverride(itemID: itemID, in: &manifest) {
+                case .success: result = .success(())
+                case .failure(let failure): result = .failure(failure)
+                }
+            }
+            guard case .success = result else { return result }
+            do {
+                try writeManifest(manifest, to: context.outputDir)
+            } catch {
+                return .failure(.invalidParams("manifest-write-failed"))
+            }
+            return .success(())
+        }
+    }
+
+    /// 修改基础参数（保留既有逐图覆盖）。
+    func updateBaseOperation(jobID: UUID, operation: ImageBatchEditManifestCore.Operation)
+        -> Result<Int, ImageBatchEditManifestCore.OverrideFailure> {
+        switch prepareManifestForEdit(jobID: jobID) {
+        case .failure(let gate):
+            return .failure(gate.mapFailure())
+        case .success(let context):
+            var manifest = context.manifest
+            let result = ImageBatchEditManifestCore.setBaseOperation(operation, in: &manifest)
+            guard case .success(let affected) = result else { return result }
+            do {
+                try writeManifest(manifest, to: context.outputDir)
+            } catch {
+                return .failure(.invalidParams("manifest-write-failed"))
+            }
+            return .success(affected)
+        }
+    }
+
+    /// 清空所有未完成项的逐图覆盖（done 项不动）；运行中 `job-active` 零写。
+    func clearAllOverrides(jobID: UUID) -> Result<Int, ImageBatchEditManifestCore.OverrideFailure> {
+        switch prepareManifestForEdit(jobID: jobID) {
+        case .failure(let gate):
+            return .failure(gate.mapFailure())
+        case .success(let context):
+            var manifest = context.manifest
+            let count = ImageBatchEditManifestCore.clearAllOverrides(in: &manifest)
+            do {
+                try writeManifest(manifest, to: context.outputDir)
+            } catch {
+                return .failure(.invalidParams("manifest-write-failed"))
+            }
+            return .success(count)
+        }
+    }
+
+    /// 读取完整 manifest（供 Overrides Sheet 渲染；不改写）。
+    func manifestSnapshot(jobID: UUID) -> Result<ImageBatchEditManifestCore.Manifest, RetryFailure> {
+        guard let job = JobStore.shared.job(id: jobID) else {
+            return .failure(.invalidJob)
+        }
+        guard job.source == "image-batch-edit" else {
+            return .failure(.notImageBatch)
+        }
+        guard let outputPath = job.artifactURL, !outputPath.isEmpty else {
+            return .failure(.manifestMissing)
+        }
+        return loadManifest(outputDir: URL(fileURLWithPath: outputPath))
+    }
+
+    private struct EditGateError: Error {
+        var code: String
+
+        func mapFailure() -> ImageBatchEditManifestCore.OverrideFailure {
+            switch code {
+            case "invalid-job": return .jobNotFound
+            case "not-image-batch": return .notImageBatch
+            case "job-active": return .jobActive
+            case "manifest-missing": return .manifestMissing
+            case "manifest-invalid": return .manifestInvalid
+            default: return .invalidParams(code)
+            }
+        }
+    }
+
+    private func prepareManifestForEdit(jobID: UUID)
+        -> Result<(manifest: ImageBatchEditManifestCore.Manifest, outputDir: URL), EditGateError> {
+        guard let job = JobStore.shared.job(id: jobID) else { return .failure(EditGateError(code: "invalid-job")) }
+        guard job.source == "image-batch-edit" else { return .failure(EditGateError(code: "not-image-batch")) }
+        guard !job.state.isActive else { return .failure(EditGateError(code: "job-active")) }
+        guard let outputPath = job.artifactURL, !outputPath.isEmpty else {
+            return .failure(EditGateError(code: "manifest-missing"))
+        }
+        let outputDir = URL(fileURLWithPath: outputPath)
+        switch loadManifest(outputDir: outputDir) {
+        case .failure(let error): return .failure(EditGateError(code: error.code))
+        case .success(let manifest): return .success((manifest, outputDir))
+        }
     }
 
     private func launchRetry(jobID: UUID, folder: URL, outputDir: URL,
@@ -314,9 +470,6 @@ final class ImageBatchEditStore: ObservableObject {
             return
         }
 
-        let params = Self.decodeAdjust(manifest.operation.adjustJSON)
-            ?? resolvedParams(for: manifest.operation)
-        let filterRaw = manifest.operation.filterRaw
         let total = indices.count
         var cursor = 0
         for index in indices {
@@ -330,9 +483,33 @@ final class ImageBatchEditStore: ObservableObject {
                 jobID,
                 detail: "\(cursor + 1)/\(total) · \(item.sourceRelativePath)",
                 progress: total > 0 ? Double(cursor) / Double(total) : 0)
+            let effectiveOp = ImageBatchEditManifestCore.effectiveOperation(for: item, manifest: manifest)
+            // v0.9.52 I-23：无效逐图覆盖直接失败 invalid-override，零输出，不静默回退到 base。
+            if item.override != nil,
+               ImageBatchEditManifestCore.overrideValidationCode(effectiveOp) != nil {
+                let marked = ImageBatchEditManifestCore.mark(
+                    &manifest, index: index, state: .failed,
+                    errorCode: .invalidOverride, now: Date())
+                if !marked { _ = marked }
+                do {
+                    try writeManifest(manifest, to: outputDir)
+                } catch {
+                    finishFailure(jobID,
+                                  error: "manifest-write-failed: \(error.localizedDescription)",
+                                  detail: String(localized: "Could not write the manifest"),
+                                  artifactURL: outputDir.path)
+                    return
+                }
+                cursor += 1
+                await waitIfHeld(jobID)
+                continue
+            }
+            let params = Self.decodeAdjust(effectiveOp.adjustJSON)
+                ?? resolvedParams(for: effectiveOp)
+            let filterRaw = effectiveOp.filterRaw
             let outcome = await processItem(
                 sourceURL: sourceURL, sourceName: item.sourceRelativePath,
-                folder: folder, outputDir: outputDir, operation: manifest.operation,
+                folder: folder, outputDir: outputDir, operation: effectiveOp,
                 params: params, filterRaw: filterRaw)
             let marked = ImageBatchEditManifestCore.mark(
                 &manifest, index: index, state: outcome.state,

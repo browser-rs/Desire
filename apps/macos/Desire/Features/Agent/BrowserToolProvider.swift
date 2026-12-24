@@ -39,9 +39,13 @@ class BrowserToolProvider {
     /// （v0.8.76 批 3）共用——两条路径给模型的正文、风险提示、附属文件清单
     /// 完全一致。失败返回以 `Error: ` 开头的文本（失败约定）。
     static func loadSkillText(name: String, inputs: [String: String]) -> String {
+        // 停用技能不可加载（v0.9.52 A-23）：所有加载路径（useSkill/直通）都经过这里。
+        guard SkillStore.shared.isEnabled(name) else {
+            return Self.fail("Skill '\(name)' is disabled — enable it in Skills")
+        }
         guard let skill = SkillStore.shared.skills.first(where: { $0.name == name }),
               var body = SkillStore.shared.body(for: name) else {
-            return Self.fail("Skill not found: \(name). Available: \(SkillStore.shared.skills.map(\.name).joined(separator: ", "))")
+            return Self.fail("Skill not found: \(name). Available: \(SkillStore.shared.enabledSkills.map(\.name).joined(separator: ", "))")
         }
         // 参数槽位（v0.8.17）：inputs 填 {{name}}，缺省用 default；都没有 → 报缺失清单。
         if !skill.vars.isEmpty {

@@ -391,6 +391,257 @@ final class AgentScheduler: ObservableObject {
         return task
     }
 
+    // MARK: - In-place task editing (v0.9.52 W-24)
+
+    enum UpdateFailure: Error, Equatable, Sendable {
+        case taskNotFound
+        case builtinReadOnly
+        case invalidName
+        case invalidPrompt
+        case invalidRecurrence
+        case nameConflict
+        case graphInvalid(String)
+        case invalidInput
+
+        var code: String {
+            switch self {
+            case .taskNotFound: return "task-not-found"
+            case .builtinReadOnly: return "builtin-read-only"
+            case .invalidName: return "invalid-name"
+            case .invalidPrompt: return "invalid-prompt"
+            case .invalidRecurrence: return "invalid-recurrence"
+            case .nameConflict: return "name-conflict"
+            case .graphInvalid: return "graph-invalid"
+            case .invalidInput: return "invalid-input"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .taskNotFound: return String(localized: "That task no longer exists.")
+            case .builtinReadOnly: return String(localized: "Built-in tasks can't be edited here.")
+            case .invalidName: return String(localized: "Enter a task name.")
+            case .invalidPrompt: return String(localized: "Enter a prompt.")
+            case .invalidRecurrence: return String(localized: "The schedule is invalid.")
+            case .nameConflict: return String(localized: "Another task already uses that name.")
+            case .graphInvalid(let detail): return detail
+            case .invalidInput: return String(localized: "The task input is invalid.")
+            }
+        }
+    }
+
+    /// 可编辑字段（nil = 不修改；双可选用于「清空」）。
+    struct TaskEdit {
+        var name: String? = nil
+        var prompt: String? = nil
+        var recurrence: ScheduledTask.Recurrence? = nil
+        var isEnabled: Bool? = nil
+        var timeZone: String?? = nil
+        var chainTo: String?? = nil
+        var dependsOn: [String]?? = nil
+        var trigger: ScheduledTask.TaskTrigger?? = nil
+        var contextPackIDs: [UUID]?? = nil
+        var deferInQuietHours: Bool?? = nil
+        var retryLimit: Int?? = nil
+        var dailyTokenBudget: Int?? = nil
+
+        init() {}
+    }
+
+    /// 原地更新任务（v0.9.52 W-24）：白名单写可编辑字段；保留 id/createdAt/运行态/
+    /// profileID/containerID/builtin/jobTemplate/webhook 密钥（同 kind 时）；改名同步
+    /// 重写其它任务的 chainTo/dependsOn 引用并用 `TaskDAGCore` 校验；一次 save()
+    /// （自动配置历史记录一次 change）。失败零写。
+    @discardableResult
+    func update(id: UUID, edit: TaskEdit, now: Date = Date()) -> Result<ScheduledTask, UpdateFailure> {
+        guard let idx = tasks.firstIndex(where: { $0.id == id }) else {
+            return .failure(.taskNotFound)
+        }
+        var candidate = tasks[idx]
+        if candidate.builtin != nil { return .failure(.builtinReadOnly) }
+        let oldName = candidate.name
+
+        // 1) Name / prompt
+        var newName = oldName
+        if let rawName = edit.name {
+            guard let clean = TaskEditCore.validName(rawName) else { return .failure(.invalidName) }
+            newName = clean
+        }
+        if let rawPrompt = edit.prompt {
+            let trimmed = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return .failure(.invalidPrompt) }
+            candidate.prompt = trimmed
+        }
+        // 2) Recurrence
+        if let recurrence = edit.recurrence {
+            guard Self.validateRecurrence(recurrence, now: now) == nil else {
+                return .failure(.invalidRecurrence)
+            }
+            candidate.recurrence = recurrence
+        }
+        // 3) Enabled / quiet / budget / retry / packs
+        if let enabled = edit.isEnabled { candidate.isEnabled = enabled }
+        if let quiet = edit.deferInQuietHours { candidate.deferInQuietHours = quiet }
+        if let budget = edit.dailyTokenBudget {
+            let normalized = (budget ?? nil).map { max(0, $0) }
+            candidate.dailyTokenBudget = (normalized == 0) ? nil : normalized
+            candidate.lastBudgetNoticeDay = nil
+        }
+        if let limit = edit.retryLimit {
+            candidate.retryLimit = (limit ?? nil).map {
+                TaskRetryPolicy.resolvedLimit(taskValue: $0, global: 0)
+            }
+        }
+        if let packs = edit.contextPackIDs {
+            let value = packs ?? nil
+            candidate.contextPackIDs = (value?.isEmpty ?? true) ? nil : value
+        }
+        // 4) Time zone（空 = 本机 nil）
+        if let tz = edit.timeZone {
+            let raw = (tz ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            candidate.timeZone = raw.isEmpty ? nil : raw
+        }
+        candidate.name = newName
+
+        // 5) Build mutable task array: rewrite references on rename first.
+        var updatedTasks = tasks
+        if newName != oldName {
+            let nodes = tasks.map { task in
+                TaskEditCore.Node(id: task.id, name: task.name,
+                                  dependsOn: task.dependsOn ?? [],
+                                  chainTo: task.chainTo,
+                                  builtin: task.builtin,
+                                  isWebhook: task.trigger?.kind == .webhook)
+            }
+            switch TaskEditCore.rewriteReferencesForRename(
+                taskID: id, oldName: oldName, newName: newName, nodes: nodes) {
+            case .success(let rewrite):
+                for other in updatedTasks.indices where updatedTasks[other].id != id {
+                    if let rewrittenChain = rewrite.chainToByID[updatedTasks[other].id] ?? nil {
+                        updatedTasks[other].chainTo = rewrittenChain
+                    }
+                    if let rewrittenDeps = rewrite.dependsOnByID[updatedTasks[other].id] ?? nil {
+                        updatedTasks[other].dependsOn = rewrittenDeps.isEmpty ? nil : rewrittenDeps
+                        updatedTasks[other].pendingSince = nil
+                    }
+                }
+                if let selfChain = candidate.chainTo, selfChain == oldName {
+                    candidate.chainTo = newName
+                }
+                if let selfDeps = candidate.dependsOn {
+                    candidate.dependsOn = selfDeps.map { $0 == oldName ? newName : $0 }
+                }
+            case .failure(let failure):
+                switch failure {
+                case .invalidName: return .failure(.invalidName)
+                case .nameConflict: return .failure(.nameConflict)
+                case .graphInvalid(let detail): return .failure(.graphInvalid(detail))
+                default: return .failure(.invalidInput)
+                }
+            }
+        }
+        // Explicit chain / dependency edits (validated against the post-rename graph).
+        if let chain = edit.chainTo {
+            let trimmed = (chain ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let trimmed, !trimmed.isEmpty {
+                if trimmed == newName { return .failure(.graphInvalid("a task cannot chain to itself")) }
+                guard updatedTasks.contains(where: { $0.id != id && $0.name == trimmed }) else {
+                    return .failure(.graphInvalid("no task named \(trimmed)"))
+                }
+                candidate.chainTo = trimmed
+            } else {
+                candidate.chainTo = nil
+            }
+        }
+        if let deps = edit.dependsOn {
+            let trimmed = (deps ?? nil ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            candidate.dependsOn = trimmed.isEmpty ? nil : trimmed
+            candidate.pendingSince = nil
+        }
+        // Validate the final graph (self candidate plugged into updatedTasks copy).
+        if edit.chainTo != nil || edit.dependsOn != nil || newName != oldName {
+            let selfIndex = updatedTasks.firstIndex(where: { $0.id == id }) ?? 0
+            updatedTasks[selfIndex] = candidate
+            let dagNodes = updatedTasks.map { task in
+                TaskDAGCore.Node(name: task.name, dependsOn: task.dependsOn ?? [], chainTo: task.chainTo)
+            }
+            if let deps = candidate.dependsOn, !deps.isEmpty,
+               let error = TaskDAGCore.validationError(task: newName, dependencies: deps, nodes: dagNodes) {
+                return .failure(.graphInvalid(error))
+            }
+            if let chain = candidate.chainTo, !chain.isEmpty {
+                if chain == newName { return .failure(.graphInvalid("a task cannot chain to itself")) }
+                guard updatedTasks.contains(where: { $0.id != id && $0.name == chain }) else {
+                    return .failure(.graphInvalid("no task named \(chain)"))
+                }
+            }
+            if TaskDAGCore.hasCycle(nodes: dagNodes) {
+                return .failure(.graphInvalid("dependencies would form a loop"))
+            }
+        }
+        // 6) Trigger: same-kind webhook keeps token/signing secret/timestamp/rotation grace;
+        // kind switch clears old signing material and generates a token when needed.
+        var triggerChanged = false
+        if let incoming = edit.trigger {
+            triggerChanged = true
+            let newTrigger = incoming ?? nil
+            let existingKind = candidate.trigger?.kind.rawValue
+            if let newTrigger {
+                var merged = newTrigger
+                if merged.kind == .webhook {
+                    if existingKind == "webhook" {
+                        if let token = candidate.trigger?.token, !token.isEmpty { merged.token = token }
+                        if let secret = candidate.trigger?.signingSecret, !secret.isEmpty {
+                            merged.signingSecret = secret
+                            if merged.requireTimestamp == nil {
+                                merged.requireTimestamp = candidate.trigger?.requireTimestamp
+                            }
+                            merged.previousSigningSecret = candidate.trigger?.previousSigningSecret
+                            merged.previousSecretExpiresAt = candidate.trigger?.previousSecretExpiresAt
+                        }
+                    } else {
+                        merged.previousSigningSecret = nil
+                        merged.previousSecretExpiresAt = nil
+                    }
+                    if merged.token == nil || merged.token?.isEmpty == true {
+                        merged.token = WebhookTriggerCore.newToken()
+                    }
+                }
+                candidate.trigger = merged
+            } else {
+                candidate.trigger = nil
+            }
+        }
+        // 7) Commit atomically.
+        updatedTasks[idx] = candidate
+        let before = tasks
+        tasks = updatedTasks
+        guard (try? JSONEncoder().encode(tasks)) != nil else {
+            tasks = before
+            return .failure(.invalidInput)
+        }
+        save()
+        if triggerChanged { TaskTriggerCenter.shared.reload() }
+        return .success(candidate)
+    }
+
+    private static func validateRecurrence(_ recurrence: ScheduledTask.Recurrence,
+                                           now: Date) -> String? {
+        switch recurrence {
+        case .everyMinutes(let m):
+            return m >= 1 ? nil : "everyMinutes >= 1"
+        case .daily(let h, let m):
+            return (0...23).contains(h) && (0...59).contains(m) ? nil : "daily invalid"
+        case .weekly(let w, let h, let m):
+            return (1...7).contains(w) && (0...23).contains(h) && (0...59).contains(m) ? nil : "weekly invalid"
+        case .monthly(let d, let h, let m):
+            return (1...28).contains(d) && (0...23).contains(h) && (0...59).contains(m) ? nil : "monthly invalid"
+        case .once(let at):
+            return at.timeIntervalSince(now) > -60 ? nil : "once in the past"
+        }
+    }
+
     /// 定时命令模板（v0.8.40）：到点启动模板对应的后台命令，结果进 Job 账本。
     func addTemplate(name: String, templateName: String,
                      recurrence: ScheduledTask.Recurrence) -> ScheduledTask? {

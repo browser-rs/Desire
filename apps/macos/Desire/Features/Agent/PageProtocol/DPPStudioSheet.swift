@@ -106,6 +106,7 @@ struct DPPStudioSheet: View {
     @State private var autosaveTask: Task<Void, Never>?
     @State private var showDraftReview = false
     @State private var pendingDraftReview: DPPStudioDraftReviewSheet.Context?
+    @State private var showDraftLibrary = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(initialHost: String? = nil, initialPlatform: String? = nil) {
@@ -151,6 +152,11 @@ struct DPPStudioSheet: View {
                     Text(host)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.tertiary)
+                }
+                if !draftDisabled {
+                    Button(String(localized: "Drafts…")) { showDraftLibrary = true }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("dppstudio.drafts.open")
                 }
             },
             content: {
@@ -223,6 +229,17 @@ struct DPPStudioSheet: View {
                         saveDraft()
                     })
             }
+        }
+        .sheet(isPresented: $showDraftLibrary) {
+            DPPStudioDraftLibrarySheet(
+                currentKey: draftKeyIfTracked(),
+                onOpen: { key in
+                    showDraftLibrary = false
+                    openDraftFromLibrary(key: key)
+                },
+                onDeleted: { deletedKey in
+                    if deletedKey == draftKeyIfTracked() { clearDraftTrackingAfterDelete() }
+                })
         }
         .onChange(of: name) { _, _ in draftFieldsChanged() }
         .onChange(of: hosts) { _, _ in draftFieldsChanged() }
@@ -1403,6 +1420,18 @@ struct DPPStudioSheet: View {
 
     private func resumeDraft() {
         guard let draft = resumeDraftCandidate, !draftDisabled else { return }
+        applyDraft(draft)
+        resumeDraftCandidate = nil
+        draftRestored = true
+        draftDirty = true
+        draftSaveError = nil
+        draftSavedAt = draft.updatedAt
+        draftSummaryText = nil
+        draftReady = true
+    }
+
+    /// 装填一份草稿到 Studio 表单（resumeDraft 与草稿库 Open 共用，v0.9.52 F-23）。
+    private func applyDraft(_ draft: DPPStudioDraftCore.Draft) {
         autosaveTask?.cancel()
         autosaveTask = nil
         draftReady = false
@@ -1445,11 +1474,45 @@ struct DPPStudioSheet: View {
         previewResult = nil
         previewMessage = nil
         candidateStates = [:]
+        lastSavedDraftHash = currentDraftSnapshot().contentHash
+    }
+
+    /// 当前 Studio 正在跟踪的草稿 key（未初始化跟踪时为 nil）。
+    private func draftKeyIfTracked() -> String? {
+        guard !draftDisabled, draftBaseName.isEmpty == false || draftInitialHost.isEmpty == false else {
+            return nil
+        }
+        return DPPStudioDraftCore.draftKey(baseName: draftBaseName, initialHost: draftInitialHost)
+    }
+
+    /// 从草稿库打开某条草稿：先把当前改动 flush（已有 700ms autosave 逻辑），再装填。
+    private func openDraftFromLibrary(key: String) {
+        guard !draftDisabled else { return }
+        flushDraftNow()
+        guard let draft = try? DPPStudioDraftService.loadDraft(key: key) else {
+            draftSaveError = "draft-not-found"
+            return
+        }
+        applyDraft(draft)
         resumeDraftCandidate = nil
         draftRestored = true
-        draftDirty = true
+        draftDirty = false
         draftSaveError = nil
         draftSavedAt = draft.updatedAt
+        draftSummaryText = nil
+        lastSavedDraftHash = draft.contentHash
+        draftReady = true
+    }
+
+    /// 当前草稿被从库里删除后，清掉 Studio 的草稿跟踪状态（表单保留但不关联草稿）。
+    private func clearDraftTrackingAfterDelete() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        resumeDraftCandidate = nil
+        draftRestored = false
+        draftDirty = false
+        draftSaveError = nil
+        draftSavedAt = nil
         draftSummaryText = nil
         lastSavedDraftHash = currentDraftSnapshot().contentHash
         draftReady = true

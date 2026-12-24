@@ -331,6 +331,20 @@ class ReadingListStore: ObservableObject {
         save()
     }
 
+    /// 配置迁移包应用/撤销（v0.9.52 B-25）：整表原子替换、一次 save()；不删离线缓存文件。
+    /// 不改写条目本身（undo 需要精确恢复快照）；空数组合法（无条目时）。
+    @discardableResult
+    func replaceAllForPortableApply(_ next: [ReadingListItem]) -> Bool {
+        let previous = items
+        items = next.sorted { $0.savedDate > $1.savedDate }
+        guard (try? JSONEncoder().encode(items)) != nil else {
+            items = previous
+            return false
+        }
+        save()
+        return true
+    }
+
     /// push 成功后从待删清单移除（clientIDs = 服务端已 applied 的条目）。
     func clearPendingDeletions(_ clientIDs: Set<String>) {
         let hits = pendingDeletions.keys.filter { clientIDs.contains($0.uuidString) }

@@ -883,6 +883,11 @@ SOURCES=(
   apps/macos/Desire/Features/Office/XLSXSheetProtectionCore.swift
   apps/macos/Desire/Features/Promotion/PromotionCalendarICSImportCore.swift
   tests/api_debug_harness.swift
+  apps/macos/Desire/Features/ReadingList/ReadingListPortableCore.swift
+  apps/macos/Desire/Features/Agent/SkillGateCore.swift
+  apps/macos/Desire/Features/Agent/TaskEditCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoDraftIndexCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionAccountHealthStoreCore.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

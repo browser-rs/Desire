@@ -377,6 +377,97 @@ enum DPPStudioDraftService {
         }
     }
 
+    // MARK: - Draft library: compare + corrupt cleanup (v0.9.52 F-23)
+
+    private static func serviceCode(_ error: DPPStudioDraftStore.StoreError) -> String {
+        switch error {
+        case .invalidKey: return "invalid-key"
+        case .draftNotFound: return "draft-not-found"
+        case .draftInvalid: return "draft-invalid"
+        case .draftTooLarge: return "draft-too-large"
+        case .tooManyDrafts: return "too-many-drafts"
+        case .storeFailed: return "store-failed"
+        }
+    }
+
+    /// Read-only diff between two local drafts (reuses adapter history diff; zero writes).
+    static func compare(aKey: String, bKey: String) -> Result<[String: Any], ServiceError> {
+        guard DPPStudioDraftCore.validKey(aKey), DPPStudioDraftCore.validKey(bKey) else {
+            return .failure(ServiceError(code: "invalid-key"))
+        }
+        let a: DPPStudioDraftCore.Draft
+        switch DPPStudioDraftStore.detail(key: aKey) {
+        case .success(let loaded): a = loaded.draft
+        case .failure(let error): return .failure(ServiceError(code: serviceCode(error)))
+        }
+        let b: DPPStudioDraftCore.Draft
+        switch DPPStudioDraftStore.detail(key: bKey) {
+        case .success(let loaded): b = loaded.draft
+        case .failure(let error): return .failure(ServiceError(code: serviceCode(error)))
+        }
+        let result = DPPStudioDraftCore.draftToDraftDiff(a: a, b: b)
+        var out: [String: Any] = [
+            "ok": true,
+            "aKey": result.aKey, "bKey": result.bKey,
+            "aName": result.aName, "bName": result.bName,
+            "protocolUnreadable": result.protocolUnreadable,
+            "issues": result.protocolIssues,
+            "riskFlags": result.riskFlags.map(riskJSON),
+            "summary": result.changeSummary,
+            "truncated": result.truncated,
+        ]
+        if let report = result.report {
+            out["hosts"] = namedJSON(report.hosts)
+            out["pathPrefixes"] = namedJSON(report.pathPrefixes)
+            out["protocol"] = [
+                "scalars": fieldsJSON(report.protocolScalars),
+                "views": namedJSON(report.views),
+                "pages": namedJSON(report.pages),
+                "sections": namedJSON(report.sections),
+                "signals": namedJSON(report.signals),
+                "events": namedJSON(report.events),
+                "auth": namedJSON(report.auth),
+                "context": namedJSON(report.context),
+                "actions": namedJSON(report.actions),
+                "ignore": namedJSON(report.ignore),
+            ]
+            out["metadata"] = fieldsJSON(report.metadata)
+            out["download"] = [
+                "changed": report.downloadChanged,
+                "fields": fieldsJSON(report.downloadFields),
+            ]
+        }
+        return .success(out)
+    }
+
+    /// Remove only corrupt/invalid draft files under the draft store directory.
+    /// Valid drafts and adapters are untouched (v0.9.52 F-23).
+    static func cleanupCorrupt() -> Result<Int, ServiceError> {
+        let fm = FileManager.default
+        let dir = DPPStudioDraftStore.root
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return .success(0) }
+        var removed = 0
+        for name in names.sorted() {
+            guard name.hasSuffix(".json") else { continue }
+            let key = String(name.dropLast(5))
+            let url = dir.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else { continue }
+            var valid = false
+            if DPPStudioDraftCore.validKey(key) {
+                switch DPPStudioDraftStore.detail(key: key) {
+                case .success: valid = true
+                case .failure: valid = false
+                }
+            }
+            if !valid {
+                try? fm.removeItem(at: url)
+                removed += 1
+            }
+        }
+        return .success(removed)
+    }
+
     static func bridgeDiscard(_ body: [String: Any]) -> [String: Any] {
         guard let raw = body["key"], !(raw is NSNull), let key = raw as? String else {
             return failurePayload("invalid-input")

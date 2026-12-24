@@ -510,8 +510,11 @@ nonisolated enum XLSXSheetStructureCore {
                                 workbookRels: map))
     }
 
+    /// `rewriteReferences`（v0.9.52 O-25）：true 时不再以 `formulaReference` 预拒
+    /// （引用由 `XLSXFormulaRewriteCore.rewriteDelete` 改写为 `#REF!`）；默认 false 保持旧拒绝。
     static func delete(workbookXML: String, relsXML: String, contentTypesXML: String,
-                       ordinal: Int, sheetXMLs: [String]) -> Result<DeletePlan, Failure> {
+                       ordinal: Int, sheetXMLs: [String],
+                       rewriteReferences: Bool = false) -> Result<DeletePlan, Failure> {
         let info: WorkbookInfo
         switch parseWorkbook(workbookXML: workbookXML, relsXML: relsXML) {
         case .success(let v): info = v
@@ -523,7 +526,8 @@ nonisolated enum XLSXSheetStructureCore {
         if target.visibility == .visible && visibleCount(info.sheets) <= 1 {
             return .failure(.lastVisibleSheet)
         }
-        if sheetReferences(target.name, in: allFormulaText(workbookXML: workbookXML, sheetXMLs: sheetXMLs)) {
+        if !rewriteReferences,
+           sheetReferences(target.name, in: allFormulaText(workbookXML: workbookXML, sheetXMLs: sheetXMLs)) {
             return .failure(.formulaReference)
         }
         guard let range = sheetsBodyRange(in: workbookXML) else { return .failure(.malformedWorkbook) }

@@ -520,6 +520,69 @@ nonisolated enum DPPStudioDraftCore {
             downloadUnreadable: parsed.downloadUnreadable)
     }
 
+    // MARK: - Draft ↔ draft diff (v0.9.52 F-23)
+
+    struct DraftToDraftResult: Equatable, Sendable {
+        var aKey: String
+        var bKey: String
+        var aName: String
+        var bName: String
+        var protocolUnreadable: Bool
+        var protocolIssues: [String]
+        var report: DPPAdapterHistoryDiffCore.Report?
+        var riskFlags: [DPPAdapterHistoryDiffCore.RiskFlag]
+        var changeSummary: [String]
+        var truncated: Bool
+    }
+
+    /// 两份本地草稿的只读差异/风险对比：解析两侧协议后复用历史 diff
+    /// （base = 草稿 A，target = 草稿 B）。任一侧协议不可解析时返回错误说明，
+    /// 不抛错、不读写存储、不执行任何适配器动作。
+    static func draftToDraftDiff(a: Draft, b: Draft) -> DraftToDraftResult {
+        let parsedA = draftAdapter(from: a)
+        let parsedB = draftAdapter(from: b)
+        var issues: [String] = []
+        if let err = parsedA.protocolError { issues.append("A: \(err)") }
+        if let err = parsedB.protocolError { issues.append("B: \(err)") }
+        let nameA = a.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nameB = b.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let adapterA = parsedA.adapter, let adapterB = parsedB.adapter else {
+            return DraftToDraftResult(
+                aKey: a.key, bKey: b.key,
+                aName: nameA.isEmpty ? "studio-draft" : nameA,
+                bName: nameB.isEmpty ? "studio-draft" : nameB,
+                protocolUnreadable: true, protocolIssues: issues,
+                report: nil, riskFlags: [], changeSummary: [], truncated: false)
+        }
+        var report = DPPAdapterHistoryDiffCore.diff(
+            base: adapterA, baseKey: a.key,
+            baseLabel: nameA.isEmpty ? "Draft A" : nameA,
+            target: adapterB, targetID: b.key,
+            targetLabel: nameB.isEmpty ? "Draft B" : nameB)
+        // 草稿对比只给结构差异：自由文本 notes 不把原文带进对比载荷（只标已变更）。
+        report.metadata = report.metadata.map { change in
+            guard change.field == "notes", change.before != change.after else { return change }
+            return DPPAdapterHistoryDiffCore.FieldChange(
+                field: change.field, before: "(changed)", after: "(changed)")
+        }
+        if parsedA.downloadUnreadable {
+            report.riskFlags.append(DPPAdapterHistoryDiffCore.RiskFlag(
+                code: "download-unreadable", severity: "warning",
+                detail: "Draft A download rules JSON is invalid."))
+        }
+        if parsedB.downloadUnreadable {
+            report.riskFlags.append(DPPAdapterHistoryDiffCore.RiskFlag(
+                code: "download-unreadable", severity: "warning",
+                detail: "Draft B download rules JSON is invalid."))
+        }
+        return DraftToDraftResult(
+            aKey: a.key, bKey: b.key,
+            aName: adapterA.name, bName: adapterB.name,
+            protocolUnreadable: false, protocolIssues: [],
+            report: report, riskFlags: report.riskFlags,
+            changeSummary: changeSummary(report), truncated: report.truncated)
+    }
+
     static func hasChanges(_ report: DPPAdapterHistoryDiffCore.Report) -> Bool {
         if !report.metadata.isEmpty || report.sourceURLChanged
             || !report.protocolScalars.isEmpty || report.downloadChanged

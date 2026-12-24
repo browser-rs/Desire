@@ -279,6 +279,23 @@ extension AutomationServer {
                 return ["ok": false, "code": "confirm-required", "error": "Error: confirm-required"]
             }
             op = .delete(sheet)
+        case "delete-preview":
+            guard sheet >= 1 else { return ["ok": false, "code": "invalid-index", "error": "Error: invalid-index"] }
+            do {
+                let preview = try XLSXSheetStructureService.previewDelete(path: path, ordinal: sheet)
+                var payload: [String: Any] = [
+                    "ok": true, "op": opName,
+                    "referencingParts": preview.referencingParts,
+                    "referenceCount": preview.referenceCount,
+                ]
+                if let unsupported = preview.unsupported { payload["unsupported"] = unsupported }
+                if preview.truncated { payload["truncated"] = true }
+                return payload
+            } catch let failure as XLSXSheetStructureService.Failure {
+                return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
+            } catch {
+                return ["ok": false, "code": "io-failed", "error": "Error: io-failed"]
+            }
         case "move":
             guard sheet >= 1 else { return ["ok": false, "code": "invalid-index", "error": "Error: invalid-index"] }
             let direction = Self.string(body, "direction") ?? "right"
@@ -294,8 +311,11 @@ extension AutomationServer {
             return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
         }
         do {
+            // v0.9.52 O-25：delete 可选 rewriteReferences=true 将引用改写为 #REF!（默认 false 保持旧拒绝）。
+            let rewrite = opName == "delete" && (body["rewriteReferences"] as? Bool == true)
             let outcome = try XLSXSheetStructureService.perform(
-                path: path, op: op, output: Self.string(body, "outPath") ?? Self.string(body, "output"))
+                path: path, op: op, output: Self.string(body, "outPath") ?? Self.string(body, "output"),
+                rewriteReferences: rewrite)
             var payload: [String: Any] = [
                 "ok": true, "op": opName, "output": outcome.outputURL.path,
                 "sheets": outcome.sheets.enumerated().map { index, s in
@@ -700,7 +720,7 @@ extension AutomationServer {
         ep("POST", "/dpp/adapters/update/preview", "DPP adapter remote update preview (v0.9.48 F-19): single download, signature/pin states, diff/risk flags, 10-min in-memory plan", params: ["name:string"], example: #"-d '{"name":"v2ex"}'"#)
         ep("POST", "/dpp/adapters/update/apply", "Install a previewed DPP adapter update using the same payload (v0.9.48 F-19; confirm + expectedSHA256, no second download)", params: ["planID:uuid", "confirm:true", "expectedSHA256?:string"], example: #"-d '{"planID":"<uuid>","confirm":true}'"#)
         ep("GET", "/spreadsheet/sheets", "List XLSX worksheets resolved via workbook rels (v0.9.48 O-19): partPath key/name/sheetId/ordinal", params: ["path:string"], example: "…/spreadsheet/sheets?path=/tmp/book.xlsx")
-        ep("POST", "/documents/spreadsheet/sheet-op", "XLSX worksheet add/duplicate/rename/delete/move (v0.9.48 O-19): rels-aware parts, backup/rollback, unsafe formula/relationship guards", params: ["path:string", "op:add|duplicate|rename|delete|move", "outPath?:string", "sheet?:int", "name?:string", "after?:int", "direction?:left|right", "to?:int", "confirm?:bool"], example: #"-d '{"path":"/tmp/book.xlsx","op":"rename","sheet":1,"name":"Report"}'"#)
+        ep("POST", "/documents/spreadsheet/sheet-op", "XLSX worksheet add/duplicate/rename/delete/move/hide/show (v0.9.48 O-19; v0.9.52 O-25: op delete-preview read-only reference stats; op delete with rewriteReferences=true safely rewrites references to the deleted sheet as #REF! across worksheets/definedNames/tables/CF/DV, chart/pivot carriers fail-closed formula-unsupported; default false keeps formula-reference refusal; confirm=true required for delete)", params: ["path:string", "op:add|duplicate|rename|delete|delete-preview|move|hide|show", "outPath?:string", "sheet?:int", "name?:string", "after?:int", "direction?:left|right", "to?:int", "confirm?:bool", "rewriteReferences?:bool"], example: #"-d '{"path":"/tmp/book.xlsx","op":"delete","sheet":1,"confirm":true,"rewriteReferences":true}'"#)
         ep("GET", "/promotion/calendar/ics/preview", "Promotion calendar .ics preview counts/date range (v0.9.48 P-20; read-only, filter booleans)", params: ["drafts?:1", "published?:1", "campaigns?:1", "runbook?:1", "runbookDone?:1"], example: "…/promotion/calendar/ics/preview?drafts=1&runbook=1")
         ep("POST", "/promotion/calendar/ics/export", "Export promotion calendar RFC 5545 .ics (v0.9.48 P-20; atomic write, backup on overwrite, verification + SHA-256)", params: ["path:string (.ics)", "drafts?:bool", "published?:bool", "campaigns?:bool", "runbook?:bool", "runbookDone?:bool", "overwrite?:bool"], example: #"-d '{"path":"/tmp/calendar.ics"}'"#)
         ep("POST", "/image/batch-watermark/start", "Start ImagePro batch watermark job (v0.9.48 I-19; manifest tracked, avoids overwriting sources/outputs)", params: ["folder:string", "watermark?:object", "kind?:text|image", "text?:string", "imagePath?:string"], example: #"-d '{"folder":"/tmp/photos","watermark":{"kind":"text","text":"©"}}'"#)

@@ -31,6 +31,8 @@ struct AgentSkillsView: View {
     @State private var varValues: [String: String] = [:]
 
     @State private var searchText = ""
+    /// 启用状态过滤（v0.9.52 A-23）：all / enabled / disabled。
+    @State private var stateFilter: String = "all"
     /// skill name → 危险模式摘要（nil = 未扫出）。onAppear 扫一次，
     /// 导入/重扫后重算。
     @State private var riskSummaries: [String: String] = [:]
@@ -133,6 +135,10 @@ struct AgentSkillsView: View {
                             AgentSkillCard(
                                 skill: skill,
                                 riskSummary: riskSummaries[skill.name],
+                                isEnabled: store.isEnabled(skill.name),
+                                onToggleEnabled: { enabled in
+                                    _ = SkillStore.shared.setEnabled(enabled, name: skill.name)
+                                },
                                 usage: store.usage[skill.name],
                                 onRedistill: handleRedistill,
                                 onPreview: { previewSkill = skill },
@@ -334,6 +340,26 @@ struct AgentSkillsView: View {
                     .stroke(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5)
             )
 
+            Menu {
+                Button(String(localized: "All Skills")) { stateFilter = "all" }
+                Button(String(localized: "Enabled")) { stateFilter = "enabled" }
+                Button(String(localized: "Disabled")) { stateFilter = "disabled" }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(stateFilterTitle)
+                        .font(.system(size: 11, weight: .medium))
+                    if !store.disabledNames.isEmpty {
+                        Text(verbatim: "\(store.disabledNames.count) off")
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Filter by enabled state"))
+            .accessibilityIdentifier("skills.filter")
+
             Button {
                 pickAndImport()
             } label: {
@@ -402,10 +428,21 @@ struct AgentSkillsView: View {
         .padding(.vertical, 8)
     }
 
+    private var stateFilterTitle: String {
+        switch stateFilter {
+        case "enabled": return String(localized: "Enabled")
+        case "disabled": return String(localized: "Disabled")
+        default: return String(localized: "All")
+        }
+    }
+
     private var filtered: [SkillStore.Skill] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return store.skills }
-        return store.skills.filter {
+        var list = store.skills
+        if stateFilter == "enabled" { list = list.filter { store.isEnabled($0.name) } }
+        if stateFilter == "disabled" { list = list.filter { !store.isEnabled($0.name) } }
+        guard !query.isEmpty else { return list }
+        return list.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || $0.description.localizedCaseInsensitiveContains(query)
         }
@@ -563,6 +600,9 @@ private struct AgentSkillCard: View {
     @Environment(\.appAccent) private var appAccent: Color
     let skill: SkillStore.Skill
     let riskSummary: String?
+    /// 启用状态（v0.9.52 A-23）。
+    var isEnabled: Bool = true
+    var onToggleEnabled: ((Bool) -> Void)? = nil
     /// 使用统计（v0.8.72 批 3，B3 健康展示；nil = 从未使用不显示）。
     var usage: SkillStore.SkillUsage? = nil
     /// 重新蒸馏（v0.8.73 批 3）：连败技能入口——nil = 不显示（宿主未接）。
@@ -642,6 +682,15 @@ private struct AgentSkillCard: View {
                     .background(Capsule().fill(Color.orange.opacity(0.12)))
                     .help(riskSummary)
                 }
+                if !isEnabled {
+                    Text(String(localized: "Disabled"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.orange.opacity(0.12)))
+                        .accessibilityIdentifier("skill.disabled.badge")
+                }
                 Spacer(minLength: 4)
                 if skill.directory != nil {
                     Text("DIR")
@@ -662,8 +711,9 @@ private struct AgentSkillCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(isEnabled ? 0.5 : 0.28))
         )
+        .opacity(isEnabled ? 1 : 0.72)
         .contentShape(Rectangle())
         .onTapGesture {
             onPreview()
@@ -675,6 +725,12 @@ private struct AgentSkillCard: View {
                 }
             }
             Button("Edit") { onEdit() }
+            if let onToggleEnabled {
+                Button(isEnabled ? String(localized: "Disable") : String(localized: "Enable")) {
+                    onToggleEnabled(!isEnabled)
+                }
+                .accessibilityIdentifier("skill.toggle.\(skill.name)")
+            }
             if let onExport {
                 Button(String(localized: "Export…")) { onExport(skill) }
             }

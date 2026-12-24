@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.52", highlights: [
+            .init(icon: "arrow.up.arrow.down.square",
+                  title: String(localized: "Switch skills off and edit scheduled tasks in place"),
+                  detail: String(localized: "Skills now have a local enable switch: disabled skills disappear from the prompt, useSkill/listSkills, auto-load and tool slimming while files, sync and reports stay intact. Scheduled tasks edit name, prompt, schedule, time zone, chain, dependencies, context packs, retries, budget and triggers in place while keeping run history and webhook secrets.")),
+            .init(icon: "tray.full",
+                  title: String(localized: "Keep drafts apart and compare adapter drafts"),
+                  detail: String(localized: "VideoPro unsaved drafts are isolated per session with a draft library to open, delete or clean corrupt files. DPP Studio adds a draft library with read-only draft-to-draft comparison and corrupt cleanup that never touches installed adapters.")),
+            .init(icon: "square.and.arrow.down",
+                  title: String(localized: "Move reading lists and tune batch edits"),
+                  detail: String(localized: "Reading lists export to a portable pack or HTML and import with conflict preview, per-row skip or replace and one-step undo; Safari reading lists import into the right place. Batch image edit adds per-image overrides and Continue Remaining after cancel.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Delete worksheets safely and remember account health"),
+                  detail: String(localized: "Deleting an XLSX worksheet can rewrite references to #REF! after a read-only preview while charts and pivots fail closed. Operations account health checks persist locally with batch checking, stale indicators and automatic cleanup when accounts are removed.")),
+        ]),
         .init(version: "0.9.51", highlights: [
             .init(icon: "rectangle.stack",
                   title: String(localized: "Finish task pages safely and search every message"),

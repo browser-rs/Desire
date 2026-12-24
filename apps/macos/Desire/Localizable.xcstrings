@@ -237861,6 +237861,142 @@
           }
         }
       }
+    },
+    "Switch skills off and edit scheduled tasks in place": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能可关停，定时任务可原地编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能可關停，定時任務可原地編輯"
+          }
+        }
+      }
+    },
+    "Skills now have a local enable switch: disabled skills disappear from the prompt, useSkill/listSkills, auto-load and tool slimming while files, sync and reports stay intact. Scheduled tasks edit name, prompt, schedule, time zone, chain, dependencies, context packs, retries, budget and triggers in place while keeping run history and webhook secrets.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能新增本地启用开关：停用的技能从提示词、useSkill/listSkills、自动加载与工具精简中消失，文件、同步与报告保持不变。定时任务可原地编辑名称、提示词、周期、时区、任务链、依赖、上下文包、重试、预算与触发器，并保留运行历史与 Webhook 密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能新增本地啓用開關：停用的技能從提示詞、useSkill/listSkills、自動加載與工具精簡中消失，文件、同步與報告保持不變。定時任務可原地編輯名稱、提示詞、週期、時區、任務鏈、依賴、上下文包、重試、預算與觸發器，並保留運行歷史與 Webhook 密鑰。"
+          }
+        }
+      }
+    },
+    "Keep drafts apart and compare adapter drafts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿按会话隔离，适配器草稿可对比"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿按會話隔離，適配器草稿可對比"
+          }
+        }
+      }
+    },
+    "VideoPro unsaved drafts are isolated per session with a draft library to open, delete or clean corrupt files. DPP Studio adds a draft library with read-only draft-to-draft comparison and corrupt cleanup that never touches installed adapters.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 未保存草稿按会话隔离，草稿库可打开、删除或清理损坏文件。DPP Studio 新增草稿库：只读草稿对比与损坏清理，绝不触碰已安装适配器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 未保存草稿按會話隔離，草稿庫可打開、刪除或清理損壞文件。DPP Studio 新增草稿庫：只讀草稿對比與損壞清理，絕不觸碰已安裝適配器。"
+          }
+        }
+      }
+    },
+    "Move reading lists and tune batch edits": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迁移阅读列表，精调批量修图"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遷移閱讀列表，精調批量修圖"
+          }
+        }
+      }
+    },
+    "Reading lists export to a portable pack or HTML and import with conflict preview, per-row skip or replace and one-step undo; Safari reading lists import into the right place. Batch image edit adds per-image overrides and Continue Remaining after cancel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读列表可导出为迁移包或 HTML，导入前预览冲突、逐行选择跳过或替换，并可一步撤销；Safari 阅读列表导入到正确位置。批量修图新增逐图参数覆盖，取消后可继续剩余项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀列表可導出為遷移包或 HTML，導入前預覽衝突、逐行選擇跳過或替換，並可一步撤銷；Safari 閱讀列表導入到正確位置。批量修圖新增逐圖參數覆蓋，取消後可繼續剩餘項。"
+          }
+        }
+      }
+    },
+    "Delete worksheets safely and remember account health": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全删除工作表，记住账号健康"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全刪除工作表，記住賬號健康"
+          }
+        }
+      }
+    },
+    "Deleting an XLSX worksheet can rewrite references to #REF! after a read-only preview while charts and pivots fail closed. Operations account health checks persist locally with batch checking, stale indicators and automatic cleanup when accounts are removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 XLSX 工作表前可只读预览，确认后把引用改写为 #REF!，图表与透视表则安全拒绝。运营账号健康检查结果本地持久化，支持批量检查、过期标记，删除账号时自动清理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除 XLSX 工作表前可只讀預覽，確認後把引用改寫為 #REF!，圖表與透視表則安全拒絕。運營賬號健康檢查結果本地持久化，支持批量檢查、過期標記，刪除賬號時自動清理。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

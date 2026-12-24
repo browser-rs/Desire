@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.53", highlights: [
+            .init(icon: "bookmark",
+                  title: String(localized: "Carry bookmarks and memory backups in full"),
+                  detail: String(localized: "Bookmarks export as portable JSON, CSV or HTML with tags and added dates, preview new, duplicate, conflict and invalid rows, merge tags while keeping the existing bookmark, and undo in one step. Agent memory exports as a JSON backup that imports through the same preview, apply and undo flow.")),
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Sign adapter exports and move task configs completely"),
+                  detail: String(localized: "DPP adapter exports can be signed with a local Ed25519 key stored on this Mac, with a signing key card to create, view and rotate it. Scheduled task JSON keeps time zone, triggers, context packs, retries and budget, and automation packs restore deeplink triggers on import.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Keep the export queue and batch edit presets"),
+                  detail: String(localized: "The VideoPro export queue survives restarts, marks unfinished exports as interrupted without re-running them, and lets you requeue, retry, cancel or clear finished records from the editor and Jobs. Batch image edit presets save, apply and travel in the unified v2 preset pack.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Print spreadsheets faithfully and preview metric changes"),
+                  detail: String(localized: "Spreadsheet printing reads the XLSX print area, repeated title rows and columns, orientation, scale and margins. Operations metrics imports show old to new values per post with replace, append, unchanged and invalid counts, plan confirmation and one-step undo.")),
+        ]),
         .init(version: "0.9.52", highlights: [
             .init(icon: "arrow.up.arrow.down.square",
                   title: String(localized: "Switch skills off and edit scheduled tasks in place"),

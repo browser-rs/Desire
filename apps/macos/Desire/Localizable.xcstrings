@@ -240247,6 +240247,150 @@
         }
       },
       "comment": "v0.9.53 W-25 task import"
+    },
+    "Carry bookmarks and memory backups in full": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签与记忆备份，带得全"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書簽與記憶備份，帶得全"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "Bookmarks export as portable JSON, CSV or HTML with tags and added dates, preview new, duplicate, conflict and invalid rows, merge tags while keeping the existing bookmark, and undo in one step. Agent memory exports as a JSON backup that imports through the same preview, apply and undo flow.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签可导出为带标签与添加时间的可移植 JSON、CSV 或 HTML，导入前预览新增、重复、冲突与无效行，冲突可合并标签并保留既有书签，一步撤销。Agent 记忆可导出为 JSON 备份并通过同一套预览、应用与撤销流程导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書簽可導出為帶標籤與添加時間的可移植 JSON、CSV 或 HTML，導入前預覽新增、重復、衝突與無效行，衝突可合併標籤並保留既有書簽，一步撤銷。Agent 記憶可導出為 JSON 備份並通過同一套預覽、應用與撤銷流程導入。"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "Sign adapter exports and move task configs completely": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适配器导出可签名，任务配置迁得全"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適配器導出可簽名，任務配置遷得全"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "DPP adapter exports can be signed with a local Ed25519 key stored on this Mac, with a signing key card to create, view and rotate it. Scheduled task JSON keeps time zone, triggers, context packs, retries and budget, and automation packs restore deeplink triggers on import.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP 适配器导出可用本机 Ed25519 密钥签名，签名密钥卡片支持创建、查看与轮换。定时任务 JSON 完整保留时区、触发器、上下文包、重试与预算，迁移包导入会恢复 deeplink 触发。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP 適配器導出可用本機 Ed25519 密鑰簽名，簽名密鑰卡片支持創建、查看與輪換。定時任務 JSON 完整保留時區、觸發器、上下文包、重試與預算，遷移包導入會恢復 deeplink 觸發。"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "Keep the export queue and batch edit presets": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出队列留得住，批量修图预设成包带走"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出隊列留得住，批量修圖預設成包帶走"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "The VideoPro export queue survives restarts, marks unfinished exports as interrupted without re-running them, and lets you requeue, retry, cancel or clear finished records from the editor and Jobs. Batch image edit presets save, apply and travel in the unified v2 preset pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 导出队列重启后仍在，未完成导出标记为已中断且不自动重跑，可在编辑器与 Jobs 中重新排队、重试、取消或清理已完成记录。批量修图预设可保存、套用，并随统一 v2 预设包迁移。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 導出隊列重啓後仍在，未完成導出標記為已中斷且不自動重跑，可在編輯器與 Jobs 中重新排隊、重試、取消或清理已完成記錄。批量修圖預設可保存、套用，並隨統一 v2 預設包遷移。"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "Print spreadsheets faithfully and preview metric changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格打印印得准，指标导入看清旧变新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格打印印得准，指標導入看清舊變新"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
+    },
+    "Spreadsheet printing reads the XLSX print area, repeated title rows and columns, orientation, scale and margins. Operations metrics imports show old to new values per post with replace, append, unchanged and invalid counts, plan confirmation and one-step undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格打印读取 XLSX 打印区域、重复标题行与列、方向、缩放与边距。运营指标导入展示每帖旧值到新值及替换、追加、未变、无效计数，支持计划确认与一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格打印讀取 XLSX 打印區域、重復標題行與列、方向、縮放與邊距。運營指標導入展示每帖舊值到新值及替換、追加、未變、無效計數，支持計劃確認與一步撤銷。"
+          }
+        }
+      },
+      "comment": "v0.9.53 What's New"
     }
   },
   "version": "1.0"

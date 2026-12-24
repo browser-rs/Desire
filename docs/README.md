@@ -8,7 +8,7 @@
 > **版本规划/验收/发版/文档维护规范** → [`VERSION-PLANNING.md`](VERSION-PLANNING.md)
 > **主题框架摘要与版本索引** → [`ROADMAP.md`](ROADMAP.md)
 
-下一版规划：暂未创建（v0.9.52 已发版，2026-12-24；后续取项参考 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.17 与后续候补）。
+下一版规划：[v0.9.53 规划稿](ROADMAP-0.9.53-PLAN.md)（规划中，2026-12-25，未开工；八主题八项《带得全 · 签得真 · 印得准》：B-26 / A-24 P0 旗舰 / F-24 / W-25 / V-25 / I-24 / O-26 / P-25；基线 v0.9.52 已发版，`main` `49276f39`）。
 
 当前发版：[v0.9.52 规划、实施与发版记录](ROADMAP-0.9.52-PLAN.md)（已发版，2026-12-24，tag `v0.9.52` → `3ee9f252` / 构建 693；八主题八项《收得住 · 迁得全 · 改得稳》：B-25 阅读列表迁移/导入导出与安全清空、A-23 技能开关与停用门禁 P0 旗舰、F-23 DPP Studio 草稿库管理与草稿对比、W-24 定时任务原地编辑与无损更新、V-24 VideoPro 未命名草稿按会话隔离与草稿恢复清单、I-23 图像批量修图逐图参数覆盖与取消后恢复、O-25 XLSX 删除工作表引用安全改写为 `#REF!`、P-24 运营账号健康检查结果持久化与批量检查；闸门回执 `c246d118`（Release 增量构建通过 + 冒烟 48/48）、harness 10821/0、新定向 E2E 138/138、本地化 11475 键、What's New 58 条最新 0.9.52、稳定自签 `Desire Local Signing` 双架构上传回验：arm64 86,425,585 B `fff30015…`、x86_64 90,923,922 B `b6faeaeb…`、`SHASUMS256.txt` 195 B `3b4eec1d…`、`rollout.json` 35 B `f60fbd4f…`；§14 实施与 §15 发版记录）。
 
@@ -104,8 +104,8 @@
 - 更早：[ROADMAP-0.9.50-PLAN.md](ROADMAP-0.9.50-PLAN.md)（v0.9.50，2026-12-22 已发版，tag `v0.9.50` / 构建 691）
 - 更早：[ROADMAP-0.9.49-PLAN.md](ROADMAP-0.9.49-PLAN.md)（v0.9.49，2026-12-22 已发版，tag `v0.9.49` / 构建 690）
 - 更早：[ROADMAP-0.9.48-PLAN.md](ROADMAP-0.9.48-PLAN.md)（v0.9.48，2026-12-22 已发版，tag `v0.9.48` / 构建 689）
-- 下一版规划：暂未创建；候补池见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（v0.9.52 取项见 §2.17）
-- 候补池：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（v0.9.52 取项见 §2.17）
+- 下一版规划：[ROADMAP-0.9.53-PLAN.md](ROADMAP-0.9.53-PLAN.md)（v0.9.53，2026-12-25 规划中，未开工；八主题八项《带得全 · 签得真 · 印得准》含 A-24 P0 旗舰与 F-24 DPP 本地签名导出）
+- 候补池：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（v0.9.53 取项见 §2.18；v0.9.52 取项见 §2.17）
 - 更早：[ROADMAP-0.9.24-PLAN.md](ROADMAP-0.9.24-PLAN.md)（v0.9.24，已发版 2026-12-15）
 - 更早：[ROADMAP-0.9.23-PLAN.md](ROADMAP-0.9.23-PLAN.md)（v0.9.23，已发版 2026-12-15）
 - 更早：[ROADMAP-0.9.22-PLAN.md](ROADMAP-0.9.22-PLAN.md)（v0.9.22，已发版 2026-12-14）

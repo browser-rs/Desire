@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.52] - 2026-12-24
 ### Added
 
 - **阅读列表迁移/导入导出与安全清空（B-25）**：新增 `.desire-readinglist`（schema `desire-readinglist/1`）与 Netscape HTML 导出（全部/当前筛选/仅未读；只含标题/链接/保存与已读状态/摘要/标签，不含离线副本、阅读进度或内部 id）；导入前只读预览 new/duplicate/conflict/invalid，冲突逐行 Skip/Replace（Replace 只更新标题/标签/摘要并保留 id、已读状态、进度与离线副本），确认应用后一步撤销；`ReadingListPanel` 新增导出菜单、导入 Sheet 与清空确认；Safari 导入把 `com.apple.ReadingList` 归入阅读列表而非书签树；桥新增 `/reading-list/export|import/preview|import/apply|import/undo`。

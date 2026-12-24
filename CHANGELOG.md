@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.53] - 2026-12-25
 ### Added
 
 - **书签可移植导出/导入保真与合并标签保留（B-26）**：书签导出新增可移植 JSON（schema `desire-bookmarks/1`，含标题/链接/文件夹/标签/添加时间与 checksum）、CSV（5 列）与带 `TAGS`/`ADD_DATE` 的 Netscape HTML；导入前自动识别格式并只读预览 new/duplicate/conflict/invalid（含差异说明），冲突逐行 Skip/Merge（Merge 并集标签、更新非空标题并保留既有 id 与文件夹），确认后用 planID/planHash 校验应用并支持一步撤销；修复合并导入丢标签/添加时间的问题；`BookmarkPanel` 导入菜单新增「Portable…」与预览 Sheet，桥新增 `POST /bookmarks/export|import/preview|import/apply|import/undo`。

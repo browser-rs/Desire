@@ -1,3 +1,23 @@
+## [Unreleased]
+### Added
+
+- **阅读列表迁移/导入导出与安全清空（B-25）**：新增 `.desire-readinglist`（schema `desire-readinglist/1`）与 Netscape HTML 导出（全部/当前筛选/仅未读；只含标题/链接/保存与已读状态/摘要/标签，不含离线副本、阅读进度或内部 id）；导入前只读预览 new/duplicate/conflict/invalid，冲突逐行 Skip/Replace（Replace 只更新标题/标签/摘要并保留 id、已读状态、进度与离线副本），确认应用后一步撤销；`ReadingListPanel` 新增导出菜单、导入 Sheet 与清空确认；Safari 导入把 `com.apple.ReadingList` 归入阅读列表而非书签树；桥新增 `/reading-list/export|import/preview|import/apply|import/undo`。
+- **技能开关与停用门禁（A-23）**：技能卡片新增启用开关与「启用/停用」筛选（禁用徽标、禁用计数），`SkillStore` 新增 `disabledNames/enabledSkills/isEnabled/setEnabled`（偏好 `desire.skills.disabled`，不删文件、不进同步）；停用技能从系统提示词 `<skills>`、`useSkill`/`listSkills`、重复指令直通、工具精简、子代理技能列表隐藏，`useSkill` 返回禁用错误，`reload` 后保持、删技能自动清理；技能页/契约/效果报告/历史仍列全量；桥 `GET /skills` 新增 `enabled/disabledCount`、`POST /skills/enabled`，DEBUG `GET /diag/skills-section`。
+- **DPP Studio 草稿库管理与草稿对比（F-23）**：Studio 新增「Drafts…」草稿库 Sheet：列出本地草稿（Current/底稿已变更/已安装适配器徽标），可打开装填、与另一草稿或已安装适配器只读对比（结构化 diff + 风险标记，不展示协议正文），确认删除，并「Clean Up Corrupt」仅清理无法读取/无效的草稿文件；桥新增 `POST /dpp/studio/drafts/compare`、`/cleanup`（confirm 门禁）；不改已安装适配器与历史。
+- **定时任务原地编辑与无损更新（W-24）**：任务卡新增「Edit…」打开同一编辑器（预填当前配置，含启用开关、周期/星期、时区、链到、依赖、上下文包、重试上限、每日预算、触发器），保存走 `AgentScheduler.update` 白名单原地写：保留 id/创建时间/运行态/内置标记，同 kind webhook 保留 token 与签名密钥（换 kind 清旧签名），改名同步重写其它任务的链/依赖引用并用 `TaskDAGCore` 校验图，一次落盘一次配置历史；失败零写；桥新增 `POST /agent/tasks/update`，内置任务只读。
+- **VideoPro 未命名草稿按会话隔离与草稿恢复清单（V-24）**：未保存工程草稿键改为 `untitled-<sessionID>`，多个未命名编辑器不再互相覆盖；旧版全局 `untitled` 草稿由首个无己键会话一次性迁移（读旧→写新→删旧）；Projects 区新增「Drafts…」草稿清单（标题/时间/大小/Current/Corrupt 徽标），可打开（载入为内存工程、不写工程文件）、删除与清理损坏草稿，旁路索引 `VideoProDrafts/index.json` 损坏可忽略；桥 `POST /video/edit action:draft` 新增 `list/open/delete/cleanup`。
+- **图像批量修图逐图参数覆盖与取消后恢复（I-23）**：批量修图 manifest 升 v2（兼容读取 v1），每项可设 Optional `override`（格式/质量/长边/抠图/预设/内联调整），有效参数按 `override ?? base` 解析，无效覆盖项运行时失败 `invalid-override` 零输出，不静默回退；运行中拒绝改覆盖（`job-active`）、已完成项只读（`item-done`）；取消后「Continue Remaining」只重跑 `cancelled/pending` 项并保留已完成产物；Jobs 详情新增 Overrides Sheet 与继续剩余按钮，ImagePro 菜单新增「Batch Edit a Folder…」批量修图 Sheet；桥新增 `/image/batch-edit/override|override/clear|base-operation|resume`，manifest 返回 `version/override/effectiveSource/invalidOverrideCode`。
+- **XLSX 删除工作表引用安全改写（O-25）**：删除工作表支持 `rewriteReferences=true` 安全改写引用（其他工作表公式/条件格式/数据验证公式、workbook definedName、table 公式中的单格/区间/引号/大小写/3D 引用改写为 `#REF!`，字符串字面量与外部引用不动），图表/透视等不支持载体 fail-closed `formula-unsupported` 零写，未闭合字符串 `formula-syntax`，保护表/最后表仍拒绝；新增只读 `delete-preview` 引用统计；表格视图删除确认展示引用数并保留 Office 备份历史；桥 `sheet-op` 扩展 `delete-preview`/`rewriteReferences` 与 `formulaRewrite` 统计。
+- **运营账号健康检查结果持久化与批量检查（P-24）**：运营面板 DPP Ops 新增「Check All」顺序批量检查与 Cancel、逐行显示持久化状态/相对时间/Stale 徽标；健康结果只存脱敏元数据（按 accountID+host 合并、≤200 条、detail 截断、不含 Cookie/容器 UUID）到 `promotion.accountHealth.json`（`.bak` + 临时写 + 读回 + 损坏回退），删账号自动清理；桥新增 `GET /promotion/accounts/health`、`POST .../health/clear`（confirm）、`POST .../health/check`。
+
+
+
+
+
+
+
+
+
 ## [v0.9.51] - 2026-12-24
 ### Fixed
 

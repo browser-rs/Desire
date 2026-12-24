@@ -13,7 +13,9 @@ nonisolated enum ImagePresetPackV2Core {
     static let maxText = 100
     static let maxBrush = 50
     static let maxWatermark = 30
-    static let maxTotal = 380
+    /// v0.9.53 I-24：新增 batch 段（批量修图预设）。
+    static let maxBatch = 50
+    static let maxTotal = 430
 
     static let maxManifestBytes = 65_536
     static let maxPresetsJSONBytes = 2_000_000
@@ -39,10 +41,12 @@ nonisolated enum ImagePresetPackV2Core {
         var text: Int = 0
         var brush: Int = 0
         var watermark: Int = 0
+        /// v0.9.53 I-24：旧 manifest 缺键 → 0。
+        var batch: Int = 0
         var total: Int = 0
 
         private enum CodingKeys: String, CodingKey {
-            case adjust, export, text, brush, watermark, total
+            case adjust, export, text, brush, watermark, batch, total
         }
 
         init() {}
@@ -53,7 +57,8 @@ nonisolated enum ImagePresetPackV2Core {
             text = sections.text.count
             brush = sections.brush.count
             watermark = sections.watermark.count
-            total = adjust + export + text + brush + watermark
+            batch = sections.batch.count
+            total = adjust + export + text + brush + watermark + batch
         }
 
         init(from decoder: Decoder) throws {
@@ -63,7 +68,20 @@ nonisolated enum ImagePresetPackV2Core {
             text = (try? c.decodeIfPresent(Int.self, forKey: .text)) ?? 0
             brush = (try? c.decodeIfPresent(Int.self, forKey: .brush)) ?? 0
             watermark = (try? c.decodeIfPresent(Int.self, forKey: .watermark)) ?? 0
-            total = (try? c.decodeIfPresent(Int.self, forKey: .total)) ?? (adjust + export + text + brush + watermark)
+            batch = (try? c.decodeIfPresent(Int.self, forKey: .batch)) ?? 0
+            total = (try? c.decodeIfPresent(Int.self, forKey: .total))
+                ?? (adjust + export + text + brush + watermark + batch)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(adjust, forKey: .adjust)
+            try c.encode(export, forKey: .export)
+            try c.encode(text, forKey: .text)
+            try c.encode(brush, forKey: .brush)
+            try c.encode(watermark, forKey: .watermark)
+            try c.encode(batch, forKey: .batch)
+            try c.encode(total, forKey: .total)
         }
     }
 
@@ -110,21 +128,25 @@ nonisolated enum ImagePresetPackV2Core {
         var text: [ImagePresetPackCore.TextEntry]
         var brush: [ImagePresetPackCore.BrushEntry]
         var watermark: [ImageWatermarkPresetPackCore.PackPreset]
+        /// v0.9.53 I-24：批量修图预设段（旧包缺键 → []）。
+        var batch: [ImageBatchEditPresetCore.BatchEntry]
 
         init(adjust: [ImagePresetPackCore.AdjustEntry] = [],
              export: [ImagePresetPackCore.ExportEntry] = [],
              text: [ImagePresetPackCore.TextEntry] = [],
              brush: [ImagePresetPackCore.BrushEntry] = [],
-             watermark: [ImageWatermarkPresetPackCore.PackPreset] = []) {
+             watermark: [ImageWatermarkPresetPackCore.PackPreset] = [],
+             batch: [ImageBatchEditPresetCore.BatchEntry] = []) {
             self.adjust = adjust
             self.export = export
             self.text = text
             self.brush = brush
             self.watermark = watermark
+            self.batch = batch
         }
 
         private enum CodingKeys: String, CodingKey {
-            case adjust, export, text, brush, watermark
+            case adjust, export, text, brush, watermark, batch
         }
 
         init(from decoder: Decoder) throws {
@@ -134,9 +156,20 @@ nonisolated enum ImagePresetPackV2Core {
             text = (try? c.decodeIfPresent([ImagePresetPackCore.TextEntry].self, forKey: .text)) ?? []
             brush = (try? c.decodeIfPresent([ImagePresetPackCore.BrushEntry].self, forKey: .brush)) ?? []
             watermark = (try? c.decodeIfPresent([ImageWatermarkPresetPackCore.PackPreset].self, forKey: .watermark)) ?? []
+            batch = (try? c.decodeIfPresent([ImageBatchEditPresetCore.BatchEntry].self, forKey: .batch)) ?? []
         }
 
-        var total: Int { adjust.count + export.count + text.count + brush.count + watermark.count }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(adjust, forKey: .adjust)
+            try c.encode(export, forKey: .export)
+            try c.encode(text, forKey: .text)
+            try c.encode(brush, forKey: .brush)
+            try c.encode(watermark, forKey: .watermark)
+            try c.encode(batch, forKey: .batch)
+        }
+
+        var total: Int { adjust.count + export.count + text.count + brush.count + watermark.count + batch.count }
         var generic: ImagePresetPackCore.Sections {
             ImagePresetPackCore.Sections(adjust: adjust, export: export, text: text, brush: brush)
         }
@@ -241,7 +274,8 @@ nonisolated enum ImagePresetPackV2Core {
     }
 
     static func existingFingerprint(generic: ImagePresetPackCore.Existing,
-                                    watermarkNames: [String]) -> String {
+                                    watermarkNames: [String],
+                                    batchNames: [String] = []) -> String {
         var parts: [String] = []
         func add(_ tag: String, _ values: [ImagePresetPackCore.ExistingName]) {
             for item in values.sorted(by: { $0.name.lowercased() < $1.name.lowercased() }) {
@@ -254,6 +288,10 @@ nonisolated enum ImagePresetPackV2Core {
         add("brush", generic.brush)
         for name in watermarkNames.map({ $0.lowercased() }).sorted() {
             parts.append("watermark|\(name)")
+        }
+        // v0.9.53 I-24：batch 预设名纳入指纹（旧调用默认空 → 相同旧值）。
+        for name in batchNames.map({ $0.lowercased() }).sorted() {
+            parts.append("batch|\(name)")
         }
         return sha256Hex(Data(parts.joined(separator: "\n").utf8))
     }
@@ -275,6 +313,16 @@ nonisolated enum ImagePresetPackV2Core {
 
     static func legacyAssetRefs(_ infos: [ImageWatermarkPresetPackCore.AssetInfo]) -> [AssetRef] {
         infos.map { AssetRef(sha256: $0.sha256, bytes: $0.bytes, ext: $0.ext) }
+    }
+
+    /// v0.9.53 I-24：batch 条目校验失败 → v2 Failure 映射。
+    static func mapBatchFailure(_ failure: ImageBatchEditPresetCore.Failure) -> Failure {
+        switch failure {
+        case .presetLimit: return .presetLimit
+        case .duplicateName: return .duplicateName
+        case .invalidName: return .invalidName
+        default: return .invalidPreset
+        }
     }
 
     static func mapWatermarkFailure(_ failure: ImageWatermarkPresetPackCore.Failure) -> Failure {
@@ -303,7 +351,15 @@ nonisolated enum ImagePresetPackV2Core {
         guard manifest.counts == c else { return .invalidPack }
         guard c.adjust <= maxAdjust, c.export <= maxExport, c.text <= maxText,
               c.brush <= maxBrush, c.watermark <= maxWatermark,
+              c.batch <= maxBatch,
               c.total <= maxTotal else { return .tooManyItems }
+        if !sections.batch.isEmpty,
+           let failure = ImageBatchEditPresetCore.validateEntryList(sections.batch) {
+            switch failure {
+            case .duplicateName: return .duplicateName
+            default: return .invalidPreset
+            }
+        }
         guard presetsData.count <= maxPresetsJSONBytes else { return .fileTooLarge }
         guard manifest.presetsSHA256 == sha256Hex(presetsData) else { return .invalidPack }
         guard manifest.assets.count <= maxAssets else { return .tooManyAssets }

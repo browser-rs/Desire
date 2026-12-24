@@ -629,19 +629,44 @@ final class AgentMemoryStore: ObservableObject {
             generatedText: formatter.string(from: Date()))
     }
 
-    /// Serialises all facts + profile to JSON for export/backup.
+    /// Serialises all facts + profile to JSON for export/backup (v0.9.53 A-24:
+    /// `desire-memory/1` schema with pinned/category/scope/source/createdAt whitelist + checksum;
+    /// legacy consumers still find profile/facts/exportedAt keys).
     func exportJSON() -> String {
+        let profile = MemoryPortableCore.Profile(
+            name: archive.profile.name, language: archive.profile.language,
+            style: archive.profile.style, customInstructions: archive.profile.customInstructions)
+        let facts = archive.facts.map { f in
+            MemoryPortableCore.Fact(content: f.content, category: f.category,
+                                    pinned: f.pinned, scope: f.scope,
+                                    source: f.source, createdAt: f.createdAt)
+        }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.9.53"
+        switch MemoryPortableCore.makePack(profile: profile, facts: facts, appVersion: version) {
+        case .success(let pack):
+            if let text = MemoryPortableCore.encodeString(pack) { return text }
+        case .failure(.emptyFacts):
+            // 空档案也导出稳定的 desire-memory/1 形态（count 0 / 空 facts / 空数组 checksum），
+            // 让消费方始终能按 schema 识别；导入时按 empty-facts 拒绝。
+            let emptyPack = MemoryPortableCore.Pack(
+                exportedAt: Date(), appVersion: String(version.prefix(64)), count: 0,
+                profile: profile, facts: [],
+                checksum: MemoryPortableCore.checksum(for: []) ?? "")
+            if let text = MemoryPortableCore.encodeString(emptyPack) { return text }
+        case .failure:
+            break
+        }
+        // Fallback for oversized archives: legacy object shape (still parseable by import).
         let formatter = ISO8601DateFormatter()
         let payload: [String: Any] = [
-            "profile": [
-                "name": archive.profile.name, "language": archive.profile.language,
-                "style": archive.profile.style,
-                "customInstructions": archive.profile.customInstructions,
-            ],
-            "facts": archive.facts.map { f in
-                ["content": f.content, "category": f.category,
-                 "pinned": f.pinned, "scope": f.scope,
-                 "createdAt": formatter.string(from: f.createdAt)]
+            "profile": ["name": profile.name, "language": profile.language,
+                        "style": profile.style, "customInstructions": profile.customInstructions],
+            "facts": facts.map { f in
+                var row: [String: Any] = ["content": f.content, "category": f.category,
+                                          "pinned": f.pinned, "scope": f.scope]
+                if let source = f.source { row["source"] = source }
+                if let created = f.createdAt { row["createdAt"] = formatter.string(from: created) }
+                return row
             },
             "exportedAt": formatter.string(from: Date()),
         ]
@@ -649,21 +674,38 @@ final class AgentMemoryStore: ObservableObject {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
-    /// Imports facts from a JSON array of {content, category?, scope?}.
-    /// Skips duplicates. Returns the count of newly added facts.
+    /// Imports facts from JSON (v0.9.53 A-24: accepts `desire-memory/1`, legacy object
+    /// `{profile,facts}`, and legacy top-level array). Skips near-duplicates; preserves
+    /// pinned/category/scope/source. Returns the count of newly added facts.
     @discardableResult
     func importFacts(fromJSON json: String) -> Int {
-        guard let data = json.data(using: .utf8),
-              let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return 0 }
+        guard case .success(let parsed) = MemoryPortableCore.parse(text: json) else { return 0 }
         var added = 0
-        for item in items {
-            guard let content = item["content"] as? String, !content.isEmpty else { continue }
-            let category = item["category"] as? String ?? "fact"
-            let scope = item["scope"] as? String ?? "global"
-            let before = archive.facts.count
-            addFact(content: content, category: category, scope: scope, origin: "import")
-            if archive.facts.count > before { added += 1 }
+        for item in parsed.facts {
+            let normalized = MemoryModels.normalizeFact(item.content)
+            let exists = archive.facts.contains {
+                MemoryModels.areNearDuplicates(MemoryModels.normalizeFact($0.content), normalized)
+            }
+            if exists { continue }
+            let resolvedOrigin = MemoryProvenanceCore.deriveOrigin(explicit: "import", source: item.source)
+            let fact = MemoryFact(content: item.content, category: item.category,
+                                  pinned: item.pinned, scope: item.scope,
+                                  source: item.source, origin: resolvedOrigin.rawValue,
+                                  sourceConversationID: nil)
+            archive.facts.insert(fact, at: 0)
+            archive.factsTotalLearned += 1
+            if archive.facts.count > 200 {
+                if let oldest = archive.facts.lastIndex(where: { !$0.pinned }) {
+                    recordDeletion(archive.facts[oldest].id.uuidString)
+                    archive.facts.remove(at: oldest)
+                } else {
+                    recordDeletion(archive.facts.last!.id.uuidString)
+                    archive.facts.removeLast()
+                }
+            }
+            added += 1
         }
+        if added > 0 { save() }
         return added
     }
 

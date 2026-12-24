@@ -48,6 +48,16 @@ enum JobControl {
             }
             return .success(String(localized: "Cancellation requested for the video batch."))
         }
+        // v0.9.53 V-25：VideoPro 导出队列条目取消（queued/running 可取消）。
+        if job.source == "videopro" {
+            guard let entry = VideoExportQueue.shared.entries.first(where: { $0.id == id }),
+                  entry.state == "queued" || entry.state == "running" else {
+                return .failure(CommandLaunchError(
+                    String(localized: "That export is not running (state: \(job.state.label))")))
+            }
+            VideoExportQueue.shared.cancel(id)
+            return .success(String(localized: "Cancellation requested for the export."))
+        }
         let external = job.externalID ?? ""
         if job.source == "batchTool" {
             guard BatchToolStore.shared.jobID == id else {

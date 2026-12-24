@@ -623,7 +623,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; colorlook {op:list|save|apply|rename|remove,id?,name?,clip?} (v0.9.47 V-19 project color Looks); frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; range {op:status|set|mark|clear,in?,out?,edge?:in|out,at?} (timeline In/Out export range — honored by export retry parity); ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; channelexport {directory, channels?, covers?, times?, preset?, overwrite?, height?, subtitles?:bool|{format?:srt|vtt|ass,tracks?:all|bilingual}, chapters?:bool} (sequential channel canvas + cover export pack with manifest, optional verified subtitle/chapter sidecars under sidecars/); parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard|list|open|delete|cleanup}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; colorlook {op:list|save|apply|rename|remove,id?,name?,clip?} (v0.9.47 V-19 project color Looks); frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; range {op:status|set|mark|clear,in?,out?,edge?:in|out,at?} (timeline In/Out export range — honored by export retry parity); ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel|retry|requeue|clear-finished,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; channelexport {directory, channels?, covers?, times?, preset?, overwrite?, height?, subtitles?:bool|{format?:srt|vtt|ass,tracks?:all|bilingual}, chapters?:bool} (sequential channel canvas + cover export pack with manifest, optional verified subtitle/chapter sidecars under sidecars/); parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard|list|open|delete|cleanup}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("POST", "/video/channel-export/verify", "Read-only verification of a ChannelExports pack (manifest status/schema, file existence, byte counts and optional streamed SHA-256); never modifies files", params: ["directory:string (directly contains manifest.json)", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/ChannelExports/demo-20261218-100000","deep":true}'"#)
         ep("POST", "/video/project/pack", "Collect referenced media/LUT files of the targeted VideoPro project into a new self-contained .dtlpack directory (manifest.json/project.dtl/files, streamed copy+SHA, no overwrite, sources untouched)", params: ["output:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"output":"/tmp/demo.dtlpack"}'"#)
         ep("POST", "/video/project/pack/verify", "Read-only verification of a .dtlpack (manifest schema/files, project.dtl hash, packed file sizes and optional streamed SHA-256); never modifies files", params: ["directory:string", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/demo.dtlpack","deep":true}'"#)
@@ -1564,6 +1564,7 @@ final class AutomationServer {
         eps.append(contentsOf: v0950EndpointCatalog())
         eps.append(contentsOf: v0951EndpointCatalog())
         eps.append(contentsOf: v0952EndpointCatalog())
+        eps.append(contentsOf: v0953EndpointCatalog())
         eps.append(contentsOf: webAppsOrganizeEndpointCatalog())
         return eps
     }()
@@ -1656,6 +1657,10 @@ final class AutomationServer {
                 return try Self.json(handled)
             }
             if let handled = await Self.v0952Endpoint(method: method, path: path,
+                                                     query: query, body: body) {
+                return try Self.json(handled)
+            }
+            if let handled = await Self.v0953Endpoint(method: method, path: path,
                                                      query: query, body: body) {
                 return try Self.json(handled)
             }
@@ -4184,13 +4189,32 @@ case ("GET", "/state"):
             case ("POST", "/dpp/adapters/export"):
                 // 可分享的包（v0.8.79 批 3）：规则与协议体照旧，本地溯源与遥测
                 // （实测画像/修订史/最近命中失败）不随包走。path 省略 → 下载目录。
+                // v0.9.53 F-24：signed=true 时包成标准 Ed25519 签名信封（用本机密钥）。
                 guard let name = Self.string(body, "name") else {
                     return try Self.json(["error": "missing name"])
                 }
                 let destination = Self.string(body, "path").map {
                     URL(fileURLWithPath: NSString(string: $0).expandingTildeInPath)
                 }
+                let signed = (body["signed"] as? Bool) ?? false
                 do {
+                    if signed {
+                        guard await AppSecretsVault.shared.ensureLoadedForUse(),
+                              let key = AppSecretsVault.shared.dppSigningKeySnapshot(),
+                              !key.isEmpty else {
+                            return try Self.json(Self.v0953Error("signing-key-missing"))
+                        }
+                        let result = try DPPAdapterStore.shared.exportSignedPackage(
+                            named: name, to: destination, privateKeyBase64: key)
+                        let bytes = (try? Data(contentsOf: result.url).count) ?? 0
+                        let publicKey = (try? JSONSerialization.jsonObject(
+                            with: Data(contentsOf: result.url)) as? [String: Any])?["publicKey"] as? String ?? ""
+                        return try Self.json(["ok": true, "name": name, "path": result.url.path,
+                                              "bytes": bytes, "signed": true,
+                                              "fingerprint": result.fingerprint,
+                                              "keyFingerprint": result.fingerprint,
+                                              "publicKeyBase64": publicKey])
+                    }
                     let url = try DPPAdapterStore.shared.exportPackage(named: name, to: destination)
                     let bytes = (try? Data(contentsOf: url).count) ?? 0
                     return try Self.json(["ok": true, "name": name, "path": url.path, "bytes": bytes])
@@ -6933,8 +6957,15 @@ case ("GET", "/state"):
                 guard let json = Self.string(body, "json"), !json.isEmpty else {
                     return try Self.json(["error": "missing json"])
                 }
-                let (added, skipped) = AgentScheduler.shared.importJSON(json)
-                return try Self.json(["ok": true, "added": added, "skipped": skipped])
+                switch AgentScheduler.shared.importPortable(json) {
+                case .failure(let failure):
+                    return try Self.json(Self.v0953TaskImportError(failure))
+                case .success(let receipt):
+                    let details = receipt.skipped.map { ["name": $0.name, "reason": $0.reason] }
+                    return try Self.json(["ok": true, "added": receipt.added,
+                                          "skipped": receipt.skipped.map(\.name),
+                                          "details": details, "warnings": receipt.warnings])
+                }
 
             case ("POST", "/downloads/rules"):
                 // 整表替换（Agent/自动化可代管；与设置编辑器同存储）。
@@ -8939,6 +8970,10 @@ case ("GET", "/state"):
                 if query["format"] == "markdown" {
                     return try Self.json(["ok": true, "format": "markdown",
                                           "markdown": AgentMemoryStore.shared.markdownKB()])
+                }
+                // v0.9.53 A-24：inline=1 返回 JSON 备份字符串（不写文件）。
+                if query["inline"] == "1" {
+                    return try Self.json(Self.exportMemoryInline())
                 }
                 return try Self.json(Self.exportMemory())
             case ("POST", "/memory/decay"):

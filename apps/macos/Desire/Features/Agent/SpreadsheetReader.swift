@@ -168,6 +168,39 @@ nonisolated enum SpreadsheetReader {
         return structure.isEmpty ? nil : structure
     }
 
+    /// v0.9.53 O-26：只读解析工作表的打印设置（Print_Area / Print_Titles /
+    /// pageMargins / pageSetup / printOptions）。非 xlsx 或缺件返回 setup=nil。
+    nonisolated static func printSetup(of url: URL, sheetIndex: Int,
+                                       sheetName: String?) -> (setup: XLSXPrintSetupCore.Setup?,
+                                                               warnings: [String]) {
+        guard url.pathExtension.lowercased() == "xlsx" else {
+            return (nil, [])
+        }
+        let index = max(1, sheetIndex)
+        guard let workbookData = unzipEntry(url, "xl/workbook.xml"),
+              let workbookXML = String(data: workbookData, encoding: .utf8) else {
+            return (nil, ["malformed-workbook"])
+        }
+        let refs = sheetRefs(of: url)
+        let name: String
+        let partPath: String
+        if let ref = refs.first(where: { $0.ordinal == index }) {
+            name = ref.name
+            partPath = ref.partPath
+        } else {
+            name = sheetName ?? sheetList(of: url).first(where: { $0.index == index })?.name
+                ?? "sheet\(index)"
+            partPath = "xl/worksheets/sheet\(index).xml"
+        }
+        guard let sheetData = unzipEntry(url, partPath),
+              let sheetXML = String(data: sheetData, encoding: .utf8) else {
+            return (nil, ["malformed-workbook"])
+        }
+        let setup = XLSXPrintSetupCore.parse(workbookXML: workbookXML, sheetXML: sheetXML,
+                                             sheetZeroBased: index - 1, sheetName: name)
+        return (setup, [])
+    }
+
     private static func capped(_ rows: [[String]], maxRows: Int, maxCols: Int) -> [[String]] {
         var out: [[String]] = []
         for row in rows.prefix(maxRows) {

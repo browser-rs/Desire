@@ -32,6 +32,15 @@ enum VideoProCommands {
     /// `session`/`file` 参数路由到对应编辑器会话（缺省 = 当前活动编辑器）。
     static func apply(_ body: [String: Any],
                       store explicitStore: VideoEditorStore? = nil) async -> [String: Any] {
+        // v0.9.53 V-25：导出队列是进程级状态，不依赖已打开的编辑器会话
+        // （重启后会话/内页可能尚未恢复，队列 list/requeue/clear-finished 仍须可用）。
+        if let earlyAction = (body["action"] as? String)?.lowercased(), earlyAction == "exportqueue" {
+            do {
+                return try exportQueueOp(body)
+            } catch {
+                return ["error": error.localizedDescription]
+            }
+        }
         guard let store = explicitStore ?? VideoEditorStore.resolve(body) else {
             return ["error": VideoEditorStore.hasExplicitTarget(body)
                     ? "No video editor session matches the given session/file. GET /video/state lists sessions."
@@ -2528,15 +2537,26 @@ enum VideoProCommands {
         return ["ok": true, "segments": segments]
     }
 
-    /// 导出队列（v0.8.89；v0.9.33 V-04 增 retry）：op list（默认）| cancel | retry。
+    /// 导出队列（v0.8.89；v0.9.33 V-04 增 retry；v0.9.53 V-25 增 requeue/clear-finished）：
+    /// op list（默认）| cancel | retry | requeue | clear-finished。
     private static func exportQueueOp(_ body: [String: Any]) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "list"
         switch op {
         case "list":
-            return ["ok": true, "queue": VideoExportQueue.shared.entries.map { $0.bridgeJSON }]
+            return ["ok": true, "loadWarning": VideoExportQueue.shared.loadWarning ?? NSNull(),
+                    "queue": VideoExportQueue.shared.entries.map { $0.bridgeJSON }]
         case "cancel":
             guard let job = Self.uuid(body["job"]) else {
                 throw VideoProError(message: "exportqueue cancel needs job")
+            }
+            let entry = VideoExportQueue.shared.entries.first { $0.id == job }
+            guard let entry else {
+                return ["ok": false, "code": "job-not-found",
+                        "error": VideoExportQueue.RetryError.jobNotFound.message]
+            }
+            guard entry.state == "queued" || entry.state == "running" else {
+                return ["ok": false, "code": "cancel-unavailable",
+                        "error": "Only queued or running exports can be cancelled."]
             }
             VideoExportQueue.shared.cancel(job)
             return ["ok": true]
@@ -2554,8 +2574,25 @@ enum VideoProCommands {
             case .failure(let error):
                 return ["ok": false, "code": error.rawValue, "error": error.message]
             }
+        case "requeue":
+            guard let job = Self.uuid(body["job"]) else {
+                return ["ok": false, "code": "invalid-job",
+                        "error": VideoExportQueue.RetryError.invalidJob.message]
+            }
+            switch VideoExportQueue.shared.requeue(jobID: job) {
+            case .success(let newJob):
+                let entry = VideoExportQueue.shared.entries.first { $0.id == newJob }
+                return ["ok": true, "job": newJob.uuidString,
+                        "retryOf": job.uuidString,
+                        "destination": entry?.destination.path ?? ""]
+            case .failure(let error):
+                return ["ok": false, "code": error.rawValue, "error": error.message]
+            }
+        case "clear-finished":
+            let removed = VideoExportQueue.shared.clearFinished()
+            return ["ok": true, "removed": removed]
         default:
-            throw VideoProError(message: "exportqueue op must be list|cancel|retry")
+            throw VideoProError(message: "exportqueue op must be list|cancel|retry|requeue|clear-finished")
         }
     }
 

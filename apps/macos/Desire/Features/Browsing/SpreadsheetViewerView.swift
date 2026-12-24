@@ -801,31 +801,59 @@ struct SpreadsheetViewerView: View {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    /// 打印（v0.8.14 基础件 2）：表格 → HTML table → 隐藏 WKWebView →
-    /// 系统打印面板（横向内容自动分页）。
+    /// 打印（v0.8.14 基础件 2；v0.9.53 O-26 按 XLSX 打印区域/页面设置保真）：
+    /// 解析 `_xlnm.Print_Area` / `_xlnm.Print_Titles` / pageSetup / pageMargins /
+    /// printOptions → HTML table（thead 重复标题行）→ 隐藏 WKWebView → 系统打印面板；
+    /// 无设置或非 xlsx 时与旧行为一致（全部已加载行、首行表头、默认网格线）。
     private func printTable() {
         guard let buffer else { return }
-        var table = "<table><thead><tr>"
-        // 单元格是用户/文件内容：进 HTML 前必须转义（v0.9.19 F17）。
-        for cell in buffer.headers { table += "<th>\(Self.escapeHTML(cell))</th>" }
-        table += "</tr></thead><tbody>"
-        for row in buffer.rows.dropFirst() {
-            table += "<tr>"
-            for cell in row { table += "<td>\(Self.escapeHTML(cell))</td>" }
-            table += "</tr>"
+        var setup = XLSXPrintSetupCore.Setup()
+        var warnings: [String] = []
+        if isXLSX {
+            let sheetName = sheets.first { $0.index == activeSheetIndex }?.name
+                ?? "Sheet\(activeSheetIndex)"
+            let parsed = SpreadsheetReader.printSetup(of: fileURL, sheetIndex: activeSheetIndex,
+                                                      sheetName: sheetName)
+            if let parsedSetup = parsed.setup {
+                setup = parsedSetup
+            }
+            warnings = parsed.warnings
         }
-        table += "</tbody></table>"
-        let html = """
-        <!doctype html><html><head><meta charset="utf-8"><style>
-        body { font-family: -apple-system, sans-serif; font-size: 11px; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; }
-        th { background: #eee; }
-        tr { page-break-inside: avoid; }
-        </style></head><body>\(table)</body></html>
-        """
+        let values: [[String]]
+        if isXLSX {
+            // 首行约定：XLSX 用 buffer.rows（首行是表头）；physicalRowNumbers 对齐。
+            values = buffer.rows
+        } else {
+            values = buffer.rows
+        }
+        let rowNumbers = sheetRowNumbers[activeSheetIndex] ?? []
+        let source = XLSXPrintSetupCore.RowSource(values: values, physicalRowNumbers: rowNumbers)
+        let table = XLSXPrintSetupCore.makeTable(source: source, setup: setup, firstRowIsHeader: true)
+        let sectionName = sheets.first { $0.index == activeSheetIndex }?.name
+            ?? fileURL.lastPathComponent
+        let html = XLSXPrintSetupCore.printHTML(table: table, setup: setup,
+                                                pageTitle: sectionName, defaultGridLines: true)
+        let allWarnings = warnings + table.warnings
+        if table.truncated || !allWarnings.isEmpty {
+            statusNote = String(format: String(localized: "Print: %@"), allWarnings.joined(separator: " · "))
+        }
+        let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
+        if setup.effectiveOrientation == "landscape" {
+            info.orientation = .landscape
+        } else if setup.orientation == "portrait" {
+            info.orientation = .portrait
+        }
+        if let m = setup.margins {
+            func pt(_ inches: Double) -> CGFloat {
+                CGFloat(min(max(inches, 0), 3) * 72)
+            }
+            info.leftMargin = pt(m.left)
+            info.rightMargin = pt(m.right)
+            info.topMargin = pt(m.top)
+            info.bottomMargin = pt(m.bottom)
+        }
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
-        let coordinator = PrintCoordinator()
+        let coordinator = PrintCoordinator(printInfo: info)
         printCoordinator = coordinator
         webView.navigationDelegate = coordinator
         webView.loadHTMLString(html, baseURL: nil)
@@ -836,9 +864,15 @@ struct SpreadsheetViewerView: View {
     @State private var printCoordinator: PrintCoordinator?
 
     private final class PrintCoordinator: NSObject, WKNavigationDelegate {
+        let printInfo: NSPrintInfo
+
+        init(printInfo: NSPrintInfo) {
+            self.printInfo = printInfo
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                webView.printOperation(with: NSPrintInfo.shared).run()
+                webView.printOperation(with: self.printInfo).run()
             }
         }
     }

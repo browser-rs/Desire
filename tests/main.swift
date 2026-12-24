@@ -47745,6 +47745,571 @@ func testV0952Core() {
 testV0951Core()
 testV0952Core()
 
+func testV0953Core() {
+    // B-26 BookmarkPortableCore
+    let bAdded = Date(timeIntervalSince1970: 1_700_000_000)
+    let b1 = BookmarkPortableCore.Entry(title: "Rust", url: "https://example.com/rust",
+                                        folder: ["Dev", "Lang"], tags: ["rust", "Rust", ""],
+                                        added: bAdded)
+    let b2 = BookmarkPortableCore.Entry(title: "Guide", url: "https://example.com/guide#frag",
+                                        folder: [], tags: [])
+    if case .success(let pack) = BookmarkPortableCore.makePack(entries: [b1, b2], appVersion: "0.9.53") {
+        check("B-26 pack sanitizes tags/folder", pack.bookmarks[0].tags == ["rust"]
+              && pack.bookmarks[0].folder == ["Dev", "Lang"]
+              && pack.bookmarks[1].folder.isEmpty)
+        let data = BookmarkPortableCore.encode(pack)!
+        check("B-26 JSON roundtrip", {
+            if case .success(let decoded) = BookmarkPortableCore.decode(data: data) {
+                return decoded.bookmarks.count == 2 && decoded.bookmarks[0].added == bAdded
+            }
+            return false
+        }())
+        let tampered = Data(String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "example.com/rust", with: "example.com/rust2").utf8)
+        check("B-26 checksum mismatch", {
+            if case .failure(.checksumMismatch) = BookmarkPortableCore.decode(data: tampered) { return true }
+            return false
+        }())
+        // HTML roundtrip (ADD_DATE + TAGS + folder)
+        let html = BookmarkPortableCore.encodeHTML(pack.bookmarks)
+        check("B-26 HTML has ADD_DATE", html.contains("ADD_DATE=\"1700000000\""))
+        let parsed = BookmarkPortableCore.parseHTML(html)
+        check("B-26 HTML roundtrip", {
+            if case .success(let entries) = parsed {
+                let rust = entries.first { $0.url == "https://example.com/rust" }
+                let guide = entries.first { $0.url.hasPrefix("https://example.com/guide") }
+                return entries.count == 2 && rust?.title == "Rust"
+                    && rust?.tags == ["rust"]
+                    && rust?.added == bAdded
+                    && rust?.folder == ["Dev", "Lang"]
+                    && guide?.title == "Guide" && guide?.folder == []
+            }
+            return false
+        }())
+        // CSV roundtrip (5 cols)
+        let csv = BookmarkPortableCore.encodeCSV(pack.bookmarks)
+        check("B-26 CSV header 5 cols", csv.hasPrefix("title,url,folder,added,tags"))
+        check("B-26 CSV roundtrip", {
+            if case .success(let entries) = BookmarkPortableCore.parseCSV(csv) {
+                return entries.count == 2 && entries[0].tags == ["rust"]
+                    && entries[0].folder == ["Dev", "Lang"]
+                    && entries[0].added == bAdded
+            }
+            return false
+        }())
+        // Legacy JSON parse
+        let legacy = Data(#"{"bookmarks":[{"title":"Old","url":"https://old.test/a","folder":"A/B","added":"2024-01-02T03:04:05Z"}]}"#.utf8)
+        check("B-26 legacy JSON parse", {
+            if case .success(let entries) = BookmarkPortableCore.parseJSON(legacy) {
+                return entries.count == 1 && entries[0].folder == ["A", "B"]
+                    && entries[0].added != nil && entries[0].tags.isEmpty
+            }
+            return false
+        }())
+        // Plan classification + merge
+        let existingID = UUID()
+        let existing: [BookmarkPortableCore.ExistingBookmark] = [
+            .init(id: existingID, title: "Rust", url: "https://example.com/rust",
+                  folder: ["Dev", "Lang"], tags: ["lang"]),
+            .init(id: UUID(), title: "Same", url: "https://same.test/x", folder: [], tags: []),
+        ]
+        let incoming: [BookmarkPortableCore.Entry] = [
+            BookmarkPortableCore.Entry(title: "Rust", url: "https://example.com/rust",
+                                       folder: ["Dev", "Lang"], tags: ["rust"]),
+            BookmarkPortableCore.Entry(title: "Same", url: "https://same.test/x"),
+            BookmarkPortableCore.Entry(title: "Fresh", url: "https://fresh.test/1", folder: ["New"]),
+            BookmarkPortableCore.Entry(title: "Bad", url: ""),
+            BookmarkPortableCore.Entry(title: "Same Dup", url: "https://same.test/x"),
+        ]
+        let plan = BookmarkPortableCore.makePlan(entries: incoming, existing: existing,
+                                                 sourceFormat: "json")
+        check("B-26 plan counts", plan.counts.new == 1 && plan.counts.duplicate == 2
+              && plan.counts.conflict == 1 && plan.counts.invalid == 1)
+        check("B-26 conflict differences", plan.entries[0].status == .conflict
+              && plan.entries[0].differences == ["tags"]
+              && plan.entries[0].existingID == existingID)
+        check("B-26 merge only on conflict", {
+            if case .success = BookmarkPortableCore.parseResolutions([2: "merge"], plan: plan) {
+                return false
+            }
+            return true
+        }() && {
+            if case .success(let r) = BookmarkPortableCore.parseResolutions([0: "merge"], plan: plan) {
+                return r[0] == .merge
+            }
+            return false
+        }())
+        if case .success(let updates) = BookmarkPortableCore.updates(plan: plan, entries: incoming,
+                                                                      resolutions: [0: .merge]) {
+            check("B-26 updates include add+merge only", updates.count == 2
+                  && updates.contains(where: { $0.action == "add" && $0.entry.url == "https://fresh.test/1" })
+                  && updates.contains(where: { $0.action == "merge" && $0.existingID == existingID }))
+            let tree: [Bookmark] = [
+                Bookmark(id: existingID, title: "Rust", url: "https://example.com/rust",
+                         children: [], tags: ["lang"]),
+            ]
+            let applied = BookmarkPortableCore.apply(existing: tree, updates: updates, now: bAdded)
+            let merged = applied.tree.first(where: { $0.id == existingID })
+            check("B-26 merge unions tags & keeps id", applied.merged == 1 && applied.added == 1
+                  && merged?.tags == ["lang", "rust"]
+                  && applied.tree.contains(where: { $0.title == "New" && $0.children.first?.url == "https://fresh.test/1" }))
+        } else { check("B-26 updates", false) }
+        // HTML ADD_DATE parse via BookmarkHTMLParser
+        let htmlLegacy = #"<DL><p><DT><A HREF="https://x.test/1" TAGS="a,b" ADD_DATE="1600000000">X</A></DL><p>"#
+        let parsedLegacy = BookmarkHTMLParser.parse(htmlLegacy)
+        check("B-26 HTML parser ADD_DATE", parsedLegacy.first?.updatedAt?.timeIntervalSince1970 == 1_600_000_000
+              && parsedLegacy.first?.tags == ["a", "b"])
+    } else { check("B-26 makePack", false) }
+
+    // A-24 MemoryPortableCore
+    let mFact = MemoryPortableCore.Fact(content: "prefers tea", category: "preference",
+                                        pinned: true, scope: "global", source: "chat",
+                                        createdAt: bAdded)
+    if case .success(let mpack) = MemoryPortableCore.makePack(
+        profile: .init(name: "Ann", language: "zh-Hans", style: "brief", customInstructions: "x"),
+        facts: [mFact, .init(content: "  ", category: "fact", pinned: false, scope: "global")],
+        appVersion: "0.9.53") {
+        check("A-24 pack drops empty facts", mpack.facts.count == 1 && mpack.facts[0].pinned)
+        let data = MemoryPortableCore.encode(mpack)!
+        let json = String(decoding: data, as: UTF8.self)
+        check("A-24 pack schema/fields", json.contains("desire-memory/1")
+              && !json.contains("sourceConversationID") && !json.contains("usageCount"))
+        check("A-24 parse v1", {
+            if case .success(let parsed) = MemoryPortableCore.parse(data: data) {
+                return parsed.format == .jsonV1 && parsed.schema == "desire-memory/1"
+                    && parsed.facts.count == 1 && parsed.facts[0].pinned
+                    && parsed.facts[0].source == "chat"
+                    && parsed.facts[0].category == "preference"
+                    && parsed.profile?.name == "Ann"
+            }
+            return false
+        }())
+        let tampered = Data(json.replacingOccurrences(of: "prefers tea", with: "prefers cofee").utf8)
+        check("A-24 tampered checksum rejected", {
+            if case .failure(.invalidPack) = MemoryPortableCore.parse(data: tampered) { return true }
+            return false
+        }())
+        let legacyObj = Data(#"{"profile":{"name":"B"},"facts":[{"content":"old fact","category":"habit","pinned":true,"scope":"example.com","source":"s"}]}"#.utf8)
+        check("A-24 parse legacy object", {
+            if case .success(let parsed) = MemoryPortableCore.parse(data: legacyObj) {
+                return parsed.format == .legacyObject && parsed.facts.count == 1
+                    && parsed.facts[0].pinned && parsed.facts[0].scope == "example.com"
+                    && parsed.profile?.name == "B"
+            }
+            return false
+        }())
+        let legacyArr = Data(#"[{"content":"arr fact","category":"fact","scope":"global"}]"#.utf8)
+        check("A-24 parse legacy array", {
+            if case .success(let parsed) = MemoryPortableCore.parse(data: legacyArr) {
+                return parsed.format == .legacyArray && parsed.facts.count == 1
+                    && parsed.facts[0].category == "fact"
+            }
+            return false
+        }())
+        check("A-24 unknown schema/bad json", {
+            if case .failure(.unsupportedSchema) = MemoryPortableCore.parse(
+                data: Data(#"{"schema":"desire-memory/9","facts":[]}"#.utf8)) { return true }
+            return false
+        }() && {
+            if case .failure(.invalidJSON) = MemoryPortableCore.parse(data: Data("not json".utf8)) { return true }
+            return false
+        }())
+        check("A-24 failure codes", MemoryImportPlanCore.Failure.invalidJSON.rawValue == "invalid-json"
+              && MemoryImportPlanCore.Failure.unsupportedSchema.rawValue == "unsupported-schema"
+              && MemoryImportPlanCore.Failure.invalidPack.rawValue == "invalid-pack")
+    } else { check("A-24 makePack", false) }
+
+    // F-24 DPPAdapterSigningCore signing
+    if let key = DPPAdapterSigningCore.generateSigningKey() {
+        check("F-24 fingerprint matches public key",
+              DPPAdapterSigningCore.fingerprint(publicKeyBase64: key.publicKeyBase64) == key.fingerprint
+              && key.fingerprint.hasPrefix("sha256:"))
+        let payload: [String: Any] = ["name": "demo", "hosts": ["example.com"], "protocolBody": [:]]
+        if let envelopeData = DPPAdapterSigningCore.signedEnvelope(payloadObject: payload,
+                                                                    privateKeyBase64: key.privateKeyBase64),
+           let env = DPPAdapterSigningCore.parseEnvelope(envelopeData) {
+            check("F-24 signed envelope verifies trusted",
+                  DPPAdapterSigningCore.verify(env, trustedFingerprints: [key.fingerprint]) == .signed(fingerprint: key.fingerprint))
+            check("F-24 signed envelope unknown key",
+                  DPPAdapterSigningCore.verify(env, trustedFingerprints: []) == .unknownKey(fingerprint: key.fingerprint))
+            var obj = try! JSONSerialization.jsonObject(with: envelopeData) as! [String: Any]
+            var p = obj["payload"] as! [String: Any]
+            p["name"] = "evil"
+            obj["payload"] = p
+            if let tampered = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
+               let tenv = DPPAdapterSigningCore.parseEnvelope(tampered) {
+                check("F-24 tampered payload invalidSignature",
+                      DPPAdapterSigningCore.verify(tenv, trustedFingerprints: [key.fingerprint]) == .invalidSignature)
+            } else { check("F-24 tampered payload invalidSignature", false) }
+        } else { check("F-24 signed envelope", false) }
+        check("F-24 bad private key nil", DPPAdapterSigningCore.signPayload(Data("x".utf8), privateKeyBase64: "bogus") == nil)
+    } else { check("F-24 generate", false) }
+
+    // W-25 TaskPortableCore
+    let wrec = TaskPortableCore.RecurrenceRow(kind: "daily", hour: 8, minute: 30)
+    let wrow = TaskPortableCore.TaskRow(name: "Morning", prompt: "summarize",
+                                        isEnabled: false, builtin: nil, jobTemplate: "clean",
+                                        retryLimit: 2, dailyTokenBudget: 50_000,
+                                        timeZone: "Asia/Shanghai", deferInQuietHours: true,
+                                        chainTo: nil, dependsOn: ["Other"],
+                                        contextPacks: ["Notes"],
+                                        trigger: TaskPortableCore.TriggerRow(kind: "deeplink", value: "run"),
+                                        recurrence: wrec, redacted: [])
+    let wpack = TaskPortableCore.Pack(exportedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                                      appVersion: "0.9.53", tasks: [wrow])
+    if let wdata = TaskPortableCore.encode(wpack) {
+        let wjson = String(decoding: wdata, as: UTF8.self)
+        check("W-25 schema v2", wjson.contains("desire-tasks/2") && wjson.contains("Asia/Shanghai")
+              && wjson.contains("deeplink") && wjson.contains("contextPacks"))
+        if case .success(let decoded) = TaskPortableCore.decode(wdata) {
+            let row = decoded.rows.first?.row
+            check("W-25 roundtrip fields", decoded.rows.count == 1
+                  && row?.isEnabled == false && row?.timeZone == "Asia/Shanghai"
+                  && row?.retryLimit == 2 && row?.dailyTokenBudget == 50_000
+                  && row?.contextPacks == ["Notes"] && row?.trigger?.value == "run"
+                  && row?.deferInQuietHours == true && row?.jobTemplate == "clean"
+                  && row?.dependsOn == ["Other"])
+            check("W-25 row valid", TaskPortableCore.rowSkipReason(row!) == nil)
+        } else { check("W-25 decode", false) }
+        let v1 = Data(#"{"tasks":[{"name":"Old","prompt":"p","everyMinutes":60}]}"#.utf8)
+        check("W-25 legacy v1", {
+            if case .success(let decoded) = TaskPortableCore.decode(v1) {
+                return decoded.rows.count == 1 && decoded.rows[0].fromLegacy
+                    && decoded.rows[0].row.isEnabled
+                    && decoded.rows[0].row.recurrence.kind == "everyMinutes"
+                    && TaskPortableCore.rowSkipReason(decoded.rows[0].row) == nil
+            }
+            return false
+        }())
+        check("W-25 trigger sanitize", {
+            let deeplink = TaskPortableCore.sanitizeTrigger(kind: "deeplink", value: "go")
+            let webhook = TaskPortableCore.sanitizeTrigger(kind: "webhook", value: "x")
+            let folder = TaskPortableCore.sanitizeTrigger(kind: "folder", value: "/tmp")
+            return deeplink.trigger?.value == "go" && deeplink.redacted == nil
+                && webhook.trigger == nil && webhook.redacted == "trigger.webhook"
+                && folder.trigger == nil && folder.redacted == "trigger.folder"
+        }())
+        let badBuiltin = TaskPortableCore.TaskRow(name: "B", prompt: "p", builtin: "unknownKind",
+                                                  recurrence: wrec)
+        check("W-25 invalid builtin skip", TaskPortableCore.rowSkipReason(badBuiltin) == "invalid-builtin")
+        let badRec = TaskPortableCore.TaskRow(name: "B", prompt: "p",
+                                              recurrence: .init(kind: "daily", hour: 25, minute: 0))
+        check("W-25 invalid recurrence skip", TaskPortableCore.rowSkipReason(badRec) == "invalid-recurrence")
+        check("W-25 cycle detect", TaskPortableCore.hasCycle(["a": ["b"], "b": ["a"]])
+              && !TaskPortableCore.hasCycle(["a": ["b"], "b": []]))
+        check("W-25 bad schema", {
+            if case .failure(.unsupportedSchema) = TaskPortableCore.decode(
+                Data(#"{"schema":"desire-tasks/9","tasks":[]}"#.utf8)) { return true }
+            return false
+        }())
+    } else { check("W-25 encode", false) }
+
+    // V-25 VideoExportQueueCore
+    let qid = UUID()
+    let qpreset = VideoExportQueueCore.PersistedPreset(name: "1080p", codec: "h264", height: 1080,
+                                                       frameRate: 30, videoBitrateKbps: 8000, audioBitrateKbps: 128)
+    let qpayload = VideoExportQueueCore.PersistedPayload(projectJSON: #"{"title":"t"}"#,
+                                                         preset: qpreset,
+                                                         destination: "/tmp/a.mp4",
+                                                         rangeStart: 0, rangeEnd: 2)
+    let qfile = VideoExportQueueCore.PersistedFile(
+        savedAt: Date(timeIntervalSince1970: 1_700_000_000),
+        entries: [
+            .init(id: qid, title: "a.mp4", destination: "/tmp/a.mp4", state: "running",
+                  presetName: "1080p"),
+            .init(id: UUID(), title: "b.mp4", destination: "/tmp/b.mp4", state: "done",
+                  progress: 1, verified: true, presetName: "1080p"),
+            .init(id: UUID(), title: "c.mp4", destination: "/tmp/c.mp4", state: "failed",
+                  errorCode: "source-unreadable", retryable: true, presetName: "1080p"),
+        ],
+        payloads: [qid.uuidString: qpayload])
+    if let qdata = VideoExportQueueCore.encode(qfile) {
+        if case .success(let decoded) = VideoExportQueueCore.decode(qdata) {
+            let loaded = VideoExportQueueCore.applyLoad(decoded)
+            check("V-25 running -> interrupted, done/failed kept",
+                  loaded.entries.count == 3
+                  && loaded.entries[0].state == "interrupted"
+                  && loaded.entries[0].errorCode == "interrupted"
+                  && loaded.entries[0].retryable == false
+                  && loaded.entries[1].state == "done"
+                  && loaded.entries[2].state == "failed")
+            check("V-25 payload preserved for interrupted only",
+                  loaded.payloads[qid.uuidString]?.projectJSON != nil
+                  && loaded.payloads.count == 1)
+            check("V-25 changed flag", loaded.changed)
+        } else { check("V-25 decode", false) }
+        let bad = Data(#"{"schema":"desire-video-export-queue/9","entries":[],"payloads":{}}"#.utf8)
+        check("V-25 unsupported schema", {
+            if case .failure(.unsupportedSchema) = VideoExportQueueCore.decode(bad) { return true }
+            return false
+        }())
+        check("V-25 bad json", {
+            if case .failure(.invalidPack) = VideoExportQueueCore.decode(Data("xx".utf8)) { return true }
+            return false
+        }())
+        let huge = String(repeating: "x", count: VideoExportQueueCore.maxPayloadBytes + 1)
+        let sanitized = VideoExportQueueCore.sanitizePayload(projectJSON: huge, preset: qpreset,
+                                                              destination: "/tmp/z.mp4")
+        check("V-25 large payload omitted", sanitized.omitted && sanitized.payload.projectJSON == nil)
+        let many = (0..<25).map { i in
+            VideoExportQueueCore.PersistedEntry(id: UUID(), title: "t\(i)", destination: "/tmp/\(i).mp4",
+                                                state: i % 2 == 0 ? "done" : "failed")
+        }
+        let trimmed = VideoExportQueueCore.applyLoad(.init(
+            savedAt: Date(), entries: many, payloads: [:]))
+        check("V-25 trim to 20", trimmed.entries.count == 20
+              && !trimmed.entries.contains(where: { $0.title == "t0" }))
+    } else { check("V-25 encode", false) }
+
+    // I-24 ImageBatchEditPresetCore + v2 batch section
+    let iop = ImageBatchEditManifestCore.Operation(format: "PNG", quality: 0.8, longEdge: 1024,
+                                                   presetName: "Warm", filterRaw: nil,
+                                                   cutout: true, adjustJSON: "{\"exposure\":0.1}")
+    var ipresets: [ImageBatchEditPresetCore.BatchPreset] = []
+    if case .success(let saved) = ImageBatchEditPresetCore.upsert(&ipresets, name: "Web Batch",
+                                                                   operation: iop, recursive: true) {
+        check("I-24 upsert sanitizes format", saved.operation.format == "png" && saved.recursive)
+        if case .success(let again) = ImageBatchEditPresetCore.upsert(&ipresets, name: "web batch",
+                                                                       operation: iop, recursive: false) {
+            check("I-24 same-name updates preserving id", ipresets.count == 1
+                  && again.id == saved.id && again.recursive == false)
+        } else { check("I-24 upsert same name", false) }
+        check("I-24 invalid op rejected", {
+            if case .failure(.invalidCutoutFormat) = ImageBatchEditPresetCore.upsert(
+                &ipresets, name: "Bad",
+                operation: .init(format: "jpeg", quality: 0.9, cutout: true), recursive: false) { return true }
+            return false
+        }() && {
+            if case .failure(.invalidName) = ImageBatchEditPresetCore.upsert(
+                &ipresets, name: "  ",
+                operation: .init(format: "jpeg", quality: 0.9), recursive: false) { return true }
+            return false
+        }())
+        let entry = ImageBatchEditPresetCore.entry(from: saved)
+        let sections = ImagePresetPackV2Core.Sections(
+            export: [ImagePresetPackCore.ExportEntry(name: "E", format: "png", quality: 0.9,
+                                                     scale: 1, profile: "preserve",
+                                                     bitDepth: 0, dpi: 0, outputSharpen: 0)],
+            batch: [entry])
+        let counts = ImagePresetPackV2Core.counts(sections)
+        check("I-24 v2 counts include batch", counts.batch == 1 && counts.total == 2)
+        if let pdata = ImagePresetPackV2Core.encodePresets(sections) {
+            check("I-24 v2 presets JSON has batch", String(decoding: pdata, as: UTF8.self).contains("\"batch\""))
+            var decodedBatchSections: ImagePresetPackV2Core.Sections? = nil
+            if case .success(let decoded) = ImagePresetPackV2Core.decodePresets(pdata) {
+                decodedBatchSections = decoded
+                check("I-24 v2 roundtrip sections", decoded.batch.count == 1
+                      && decoded.batch[0].name == "Web Batch"
+                      && decoded.batch[0].cutout == true
+                      && decoded.batch[0].adjustJSON == "{\"exposure\":0.1}")
+            } else { check("I-24 v2 roundtrip sections", false) }
+            let manifest = ImagePresetPackV2Core.Manifest(
+                exportedAt: "2026-12-25T00:00:00Z", appVersion: "0.9.53",
+                counts: counts,
+                presetsSHA256: ImagePresetPackV2Core.sha256Hex(pdata),
+                packHash: ImagePresetPackV2Core.packHash(
+                    presetsSHA256: ImagePresetPackV2Core.sha256Hex(pdata),
+                    assets: [], counts: counts),
+                assets: [])
+            check("I-24 v2 validate ok", decodedBatchSections != nil
+                  && ImagePresetPackV2Core.validate(
+                    manifest: manifest, sections: decodedBatchSections!, assets: [:], presetsData: pdata) == nil)
+            let legacyJSON = #"""
+{"adjust":[],"export":[{"name":"E","format":"png","quality":0.9,"scale":1,"profile":"preserve","bitDepth":0,"dpi":0,"outputSharpen":0}],"text":[],"brush":[],"watermark":[]}
+"""#
+            if case .success(let legacySections) = ImagePresetPackV2Core.decodePresets(Data(legacyJSON.utf8)) {
+                let lcounts = ImagePresetPackV2Core.counts(legacySections)
+                check("I-24 legacy v2 counts unchanged", legacySections.batch.isEmpty
+                      && lcounts.batch == 0 && lcounts.total == 1)
+                let ldata = ImagePresetPackV2Core.encodePresets(legacySections)!
+                let lmanifest = ImagePresetPackV2Core.Manifest(
+                    exportedAt: "x", appVersion: "0.9.50", counts: lcounts,
+                    presetsSHA256: ImagePresetPackV2Core.sha256Hex(ldata),
+                    packHash: ImagePresetPackV2Core.packHash(
+                        presetsSHA256: ImagePresetPackV2Core.sha256Hex(ldata),
+                        assets: [], counts: lcounts),
+                    assets: [])
+                check("I-24 legacy v2 validates", ImagePresetPackV2Core.validate(
+                    manifest: lmanifest, sections: legacySections, assets: [:], presetsData: ldata) == nil)
+            } else { check("I-24 legacy v2 decode", false) }
+        } else { check("I-24 v2 encode", false) }
+        if case .success(let plan) = ImageBatchEditPresetCore.makePlan(
+            incoming: [entry], existingNames: ["web batch"], policy: "rename") {
+            check("I-24 pack plan rename", plan.first?.action == "rename"
+                  && plan.first?.finalName == "Web Batch (Imported)")
+        } else { check("I-24 pack plan", false) }
+        check("I-24 duplicate batch names", {
+            if let failure = ImageBatchEditPresetCore.validateEntryList([entry, entry]) {
+                return failure == .duplicateName
+            }
+            return false
+        }())
+    } else { check("I-24 upsert", false) }
+
+    // O-26 XLSXPrintSetupCore
+    let wbXML = """
+    <workbook><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="My Sheet" sheetId="2" r:id="rId2"/></sheets>
+    <definedNames>
+    <definedName name="_xlnm.Print_Area" localSheetId="0">Data!$A$1:$D$20</definedName>
+    <definedName name="_xlnm.Print_Titles" localSheetId="0">Data!$1:$2</definedName>
+    <definedName name="_xlnm.Print_Area" localSheetId="1">'My Sheet'!$A$1:$B$2,'My Sheet'!$D$1:$E$2</definedName>
+    </definedNames></workbook>
+    """
+    let sheetXML = """
+    <worksheet><printOptions horizontalCentered="1" gridLines="1" headings="1"/><pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9" scale="90"/></worksheet>
+    """
+    let parsedNames = XLSXPrintSetupCore.parseDefinedNames(workbookXML: wbXML, sheetZeroBased: 0, sheetName: "Data")
+    check("O-26 definedNames area/titles", parsedNames.printAreas.count == 1
+          && parsedNames.printAreas[0].kind == .cells
+          && parsedNames.printAreas[0].firstRow == 1 && parsedNames.printAreas[0].lastCol == 4
+          && parsedNames.titleRows == [1...2])
+    let parsedNames2 = XLSXPrintSetupCore.parseDefinedNames(workbookXML: wbXML, sheetZeroBased: 1, sheetName: "My Sheet")
+    check("O-26 quoted multi-area", parsedNames2.printAreas.count == 2
+          && parsedNames2.printAreas[1].firstCol == 4)
+    let setup = XLSXPrintSetupCore.parse(workbookXML: wbXML, sheetXML: sheetXML,
+                                         sheetZeroBased: 0, sheetName: "Data")
+    check("O-26 sheet settings", setup.orientation == "landscape" && setup.scale == 90
+          && setup.paperSize == 9 && setup.margins?.left == 0.5
+          && setup.printOptions?.gridLines == true
+          && setup.printOptions?.gridLinesExplicit == true
+          && setup.printOptions?.headings == true
+          && setup.printOptions?.horizontalCentered == true)
+    var rows: [[String]] = [["H1", "H2", "H3", "H4", "H5"]]
+    for r in 2...25 {
+        rows.append(["r\(r)c1", "r\(r)c2", "r\(r)c3", "r\(r)c4", "r\(r)c5"])
+    }
+    let src = XLSXPrintSetupCore.RowSource(values: rows, physicalRowNumbers: Array(1...rows.count))
+    let table = XLSXPrintSetupCore.makeTable(source: src, setup: setup, firstRowIsHeader: true)
+    check("O-26 area clamp/truncated/thead",
+          table.sections.count == 1
+          && table.sections[0].headerRows.count == 2
+          && table.sections[0].rows.count == 18
+          && table.sections[0].rows.first?.first == "r3c1"
+          && table.sections[0].rows.first?.count == 4
+          && table.rowsIncluded == 18 && table.columnsIncluded == 4
+          && table.titleColumnsSummary.isEmpty)
+    let noArea = XLSXPrintSetupCore.Setup()
+    let table2 = XLSXPrintSetupCore.makeTable(source: src, setup: noArea, firstRowIsHeader: true)
+    check("O-26 no area -> all rows, header first row", table2.sections.count == 1
+          && table2.sections[0].headerRows.count == 1
+          && table2.sections[0].rows.count == 24)
+    let html = XLSXPrintSetupCore.printHTML(table: table, setup: setup, pageTitle: "Data <x>")
+    check("O-26 HTML landscape/headings/escape/grid",
+          html.contains("size: landscape") && html.contains("<thead>")
+          && html.contains("Data &lt;x&gt;") && html.contains("border: 1px solid #bbb")
+          && html.contains("<th>3</th>") && html.contains("margin-left:auto"))
+    let multi = XLSXPrintSetupCore.Setup(printAreas: parsedNames2.printAreas)
+    let table3 = XLSXPrintSetupCore.makeTable(source: src, setup: multi, firstRowIsHeader: true)
+    let html3 = XLSXPrintSetupCore.printHTML(table: table3, setup: multi, pageTitle: "S")
+    check("O-26 multi-area sections/page-break", table3.sections.count == 2
+          && html3.contains("page-break"))
+    let badSheet = #"<worksheet><pageSetup orientation="diagonal" scale="5"/><pageMargins left="-1" right="0.4"/></worksheet>"#
+    let badSetup = XLSXPrintSetupCore.parse(workbookXML: nil, sheetXML: badSheet,
+                                            sheetZeroBased: 0, sheetName: "S")
+    check("O-26 invalid values ignored", badSetup.orientation == nil && badSetup.scale == nil
+          && badSetup.margins?.right == 0.4
+          && badSetup.warnings.contains("invalid-page-setup")
+          && badSetup.warnings.contains("invalid-page-margins"))
+    let tcXML = """
+    <workbook><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">S!$1:$1,S!$A:$A</definedName></definedNames></workbook>
+    """
+    let tcSetup = XLSXPrintSetupCore.parse(workbookXML: tcXML, sheetXML: "<worksheet/>",
+                                           sheetZeroBased: 0, sheetName: "S")
+    let tcTable = XLSXPrintSetupCore.makeTable(source: src, setup: tcSetup, firstRowIsHeader: true)
+    check("O-26 title columns summary", tcSetup.titleColumns.count == 1
+          && tcTable.titleColumnsSummary == ["A:A"])
+
+    // P-25 PromotionMetricsImportPlanCore
+    var ppost = PromotionPost(platform: "x", title: "Post", body: "b", status: .published,
+                              url: "https://x.test/post")
+    let day = ISO8601DateFormatter().date(from: "2024-11-14T00:00:00Z")!
+    let prov = PromotionPost.MetricProvenance(sourceKind: "csv", sourceLabel: "export",
+                                              observedAt: day, windowStart: day, windowEnd: day)
+    ppost.metrics = .init(views: 100, likes: 5, comments: 1, collectedAt: day, provenance: prov)
+    ppost.metricHistory = [.init(at: day, views: 100, likes: 5, comments: 1, provenance: prov)]
+    let csvP = """
+    url,title,views,likes,comments,date,source kind,observed at,window start,window end
+    https://x.test/post,Post,150,7,,2024-11-14,csv,2024-11-14T00:00:00Z,2024-11-14T00:00:00Z,2024-11-14T00:00:00Z
+    https://x.test/missing,Nope,1,0,0,2024-11-14,csv,2024-11-14T00:00:00Z,2024-11-14T00:00:00Z,2024-11-14T00:00:00Z
+    """
+    let parsedCSV = PromotionMetricsImport.parse(text: csvP)
+    let pplan = PromotionMetricsImportPlanCore.makePlan(parsed: parsedCSV, posts: [ppost],
+                                                         sourceSHA256: "sha", now: day)
+    check("P-25 plan counts replace/unmatched", pplan.counts.replace == 1
+          && pplan.counts.unmatched == 1 && pplan.parsedRows == 2
+          && pplan.entries.count == 1
+          && pplan.entries[0].before?.views == 100
+          && pplan.entries[0].after.views == 150
+          && pplan.entries[0].after.comments == 1
+          && pplan.entries[0].action == .replace)
+    let outcome = PromotionMetricsImportPlanCore.apply(entries: pplan.entries, posts: [ppost], now: day)
+    check("P-25 apply updates metrics & history", outcome.replaced == 1
+          && outcome.posts[0].metrics?.views == 150
+          && outcome.posts[0].metrics?.likes == 7
+          && outcome.posts[0].metrics?.comments == 1
+          && outcome.posts[0].metricHistory[0].views == 150
+          && outcome.posts[0].metricHistory.count == 1)
+    let undoRecBase = PromotionMetricsImportPlanCore.makeUndoRecord(importID: UUID(), createdAt: day,
+                                                                    posts: [ppost],
+                                                                    affected: outcome.affected)
+    var undoItems: [PromotionMetricsImportPlanCore.PostUndo] = []
+    for item in undoRecBase.posts {
+        guard let after = outcome.posts.first(where: { $0.id == item.postID }) else { continue }
+        var updated = item
+        updated.metricsAfterHash = PromotionMetricsImportPlanCore.hashMetrics(after.metrics)
+        updated.historyAfterHash = PromotionMetricsImportPlanCore.hashHistory(after.metricHistory)
+        undoItems.append(updated)
+    }
+    let undoRec = PromotionMetricsImportPlanCore.UndoRecord(
+        importID: undoRecBase.importID, createdAt: undoRecBase.createdAt, posts: undoItems)
+    check("P-25 undo eligible", PromotionMetricsImportPlanCore.undoEligibility(record: undoRec,
+                                                                               posts: outcome.posts) == .eligible)
+    if case .success(let undone) = PromotionMetricsImportPlanCore.undo(undoRec, posts: outcome.posts, now: day) {
+        check("P-25 undo restores", undone.restored == 1 && undone.posts[0].metrics?.views == 100
+              && undone.posts[0].metrics?.likes == 5
+              && undone.posts[0].metricHistory[0].views == 100)
+    } else { check("P-25 undo restores", false) }
+    var modified = outcome.posts
+    modified[0].metrics?.views = 999
+    check("P-25 undo conflict", PromotionMetricsImportPlanCore.undoEligibility(record: undoRec,
+                                                                               posts: modified) == .conflict
+          && {
+              if case .failure(.undoConflict) = PromotionMetricsImportPlanCore.undo(undoRec, posts: modified) {
+                  return true
+              }
+              return false
+          }())
+    let csvSame = "url,views,likes,comments,date,source kind,source label,observed at,window start,window end\nhttps://x.test/post,100,5,1,2024-11-14,csv,export,2024-11-14T00:00:00Z,2024-11-14T00:00:00Z,2024-11-14T00:00:00Z\n"
+    let samePlan = PromotionMetricsImportPlanCore.makePlan(parsed: PromotionMetricsImport.parse(text: csvSame),
+                                                           posts: [ppost], sourceSHA256: "s", now: day)
+    check("P-25 unchanged detected", samePlan.counts.unchanged == 1
+          && samePlan.entries.first?.action == .unchanged)
+    let csvOtherWindow = "url,views,date,source kind,observed at,window start,window end\nhttps://x.test/post,200,2024-11-14,csv,2024-11-14T00:00:00Z,2024-11-10T00:00:00Z,2024-11-14T00:00:00Z\n"
+    let appendPlan = PromotionMetricsImportPlanCore.makePlan(parsed: PromotionMetricsImport.parse(text: csvOtherWindow),
+                                                             posts: [ppost], sourceSHA256: "s", now: day)
+    check("P-25 different window -> append", appendPlan.counts.append == 1
+          && appendPlan.entries.first?.action == .append
+          && appendPlan.entries.first?.notes.contains("source-mismatch") == true)
+    let validFail = PromotionMetricsImportPlanCore.validate(plan: pplan, planHash: pplan.planHash,
+                                                            currentPosts: [ppost], now: day)
+    check("P-25 validate ok", validFail == nil)
+    check("P-25 stale hash", PromotionMetricsImportPlanCore.validate(plan: pplan, planHash: "nope",
+                                                                    currentPosts: [ppost], now: day) == .stalePlan)
+    check("P-25 expired", PromotionMetricsImportPlanCore.validate(plan: pplan, planHash: pplan.planHash,
+                                                                 currentPosts: [ppost],
+                                                                 now: day.addingTimeInterval(601)) == .planExpired)
+    check("P-25 stale posts", PromotionMetricsImportPlanCore.validate(plan: pplan, planHash: pplan.planHash,
+                                                                     currentPosts: modified, now: day) == .stalePlan)
+    if let undoData = PromotionMetricsImportPlanCore.encodeUndo(undoRec),
+       let decodedUndo = PromotionMetricsImportPlanCore.decodeUndo(undoData) {
+        check("P-25 undo record roundtrip", decodedUndo.importID == undoRec.importID
+              && decodedUndo.posts.count == 1
+              && decodedUndo.posts[0].metricsBefore?.views == 100)
+    } else { check("P-25 undo record roundtrip", false) }
+}
+
+testV0953Core()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

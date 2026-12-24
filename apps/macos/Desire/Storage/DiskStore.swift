@@ -88,6 +88,29 @@ enum DiskStore {
         return value
     }
 
+    /// 已编码 Data 的带备份保存（v0.9.53）：与 `saveWithBackup` 同一防抖/备份管线，
+    /// 但写入原始字节（不经 JSONEncoder 把 Data 编成 base64 字符串）。
+    nonisolated static func saveRawDataWithBackup(_ data: Data, key: String) {
+        _ = coordination.schedule { generation in
+            Task.detached {
+                await writer.stageWithBackup(data: data, key: key, generation: generation)
+            }
+        }
+    }
+
+    /// 读原始主文件字节（不经 JSONDecoder；调用方自行解码/校验）。
+    nonisolated static func loadRawData(key: String) -> Data? {
+        let url = directory.appendingPathComponent("\(key).json")
+        return try? Data(contentsOf: url)
+    }
+
+    /// 读 `.json.bak` 原始字节（主文件缺失或解码失败时回退用）。
+    nonisolated static func loadRawDataBackup(key: String) -> Data? {
+        let url = directory.appendingPathComponent("\(key).json")
+        let backup = URL(fileURLWithPath: url.path + ".bak")
+        return try? Data(contentsOf: backup)
+    }
+
     /// Schedules a debounced removal of the file for `key`. No-op if missing.
     nonisolated static func remove(key: String) {
         _ = coordination.schedule { generation in

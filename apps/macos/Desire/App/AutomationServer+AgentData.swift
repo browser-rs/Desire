@@ -961,7 +961,15 @@ extension AutomationServer {
         let json = AgentMemoryStore.shared.exportJSON()
         let path = AutomationOutput.path("desire-memory-export.json")
         try json.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
-        return ["path": path, "bytes": json.count]
+        return ["path": path, "bytes": json.count, "format": "json", "schema": MemoryPortableCore.schema]
+    }
+
+    /// v0.9.53 A-24：inline JSON 备份（不写文件；供桥自检/迁移）。
+    static func exportMemoryInline() -> [String: Any] {
+        let json = AgentMemoryStore.shared.exportJSON()
+        let count = ((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any])?["count"] as? Int ?? 0
+        return ["ok": true, "format": "json", "schema": MemoryPortableCore.schema,
+                "json": json, "bytes": json.utf8.count, "count": count]
     }
 
     static func decayMemory(olderThanDays days: Int) throws -> [String: Any] {

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -215,6 +216,58 @@ final class AppSecretsVault {
         keys[ref] = record
         secrets.workflowWebhookKeys = keys
         return commit(secrets)
+    }
+
+    // MARK: - DPP adapter signing key（v0.9.53 F-24）
+
+    /// 只读内存快照（不触发 Keychain 读）。未加载/读取失败返回 nil。
+    func dppSigningKeySnapshot() -> String? {
+        guard isLoaded, !loadFailed, !isLoading else { return nil }
+        return cache?.dppSigningKey
+    }
+
+    /// 已有密钥的公钥/指纹（不生成）。未加载时先等待后台加载；无键返回 nil。
+    func dppSigningPublicKeyInfo() async -> (publicKeyBase64: String, fingerprint: String)? {
+        _ = await ensureLoadedForUse()
+        guard isLoaded, !loadFailed, !isLoading, isWritable,
+              let privateKey = cache?.dppSigningKey, !privateKey.isEmpty,
+              let raw = Data(base64Encoded: privateKey, options: .ignoreUnknownCharacters),
+              let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) else {
+            return nil
+        }
+        let publicBase64 = key.publicKey.rawRepresentation.base64EncodedString()
+        guard let fp = DPPAdapterSigningCore.fingerprint(publicKeyBase64: publicBase64) else { return nil }
+        return (publicBase64, fp)
+    }
+
+    /// 确保本机 DPP 签名密钥存在（无则生成并写回 vault）。返回公钥/指纹（绝不返回私钥）。
+    /// 新键（或旋转后的新键）自动本机信任（label "This Mac"）。
+    func ensureDPPSigningKey() async -> (publicKeyBase64: String, fingerprint: String)? {
+        _ = await ensureLoadedForUse()
+        guard isLoaded, !loadFailed, !isLoading, isWritable else { return nil }
+        if let existing = await dppSigningPublicKeyInfo() {
+            return existing
+        }
+        guard let generated = DPPAdapterSigningCore.generateSigningKey() else { return nil }
+        var secrets = cache ?? AppSecrets()
+        secrets.dppSigningKey = generated.privateKeyBase64
+        guard commit(secrets) else { return nil }
+        DPPAdapterTrustStore.shared.trust(fingerprint: generated.fingerprint, label: "This Mac")
+        return (generated.publicKeyBase64, generated.fingerprint)
+    }
+
+    /// 旋转本机签名密钥（保留旧指纹的信任；新指纹自动信任）。
+    func rotateDPPSigningKey() async -> (info: (publicKeyBase64: String, fingerprint: String),
+                                         previousFingerprint: String?)? {
+        _ = await ensureLoadedForUse()
+        guard isLoaded, !loadFailed, !isLoading, isWritable else { return nil }
+        let previous = await dppSigningPublicKeyInfo()?.fingerprint
+        guard let generated = DPPAdapterSigningCore.generateSigningKey() else { return nil }
+        var secrets = cache ?? AppSecrets()
+        secrets.dppSigningKey = generated.privateKeyBase64
+        guard commit(secrets) else { return nil }
+        DPPAdapterTrustStore.shared.trust(fingerprint: generated.fingerprint, label: "This Mac")
+        return ((generated.publicKeyBase64, generated.fingerprint), previous)
     }
 
     // MARK: - Persistence

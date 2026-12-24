@@ -107,6 +107,8 @@ enum ImagePresetPackV2Service {
         var assets: [String: Data]
         var genericPlan: ImagePresetPackCore.Plan
         var watermarkPlan: ImageWatermarkPresetPackCore.Plan?
+        /// v0.9.53 I-24：batch 段冲突计划。
+        var batchPlan: [ImageBatchEditPresetCore.PlanItem]
         var createdAt: Date
     }
 
@@ -116,6 +118,7 @@ enum ImagePresetPackV2Service {
         var text: [ImageTextPreset]
         var brush: [ImageBrushPreset]
         var watermark: [ImageBatchWatermarkStore.Preset]
+        var batch: [ImageBatchEditPresetCore.BatchPreset]
         var newAssetURLs: [URL]
     }
 
@@ -187,14 +190,18 @@ enum ImagePresetPackV2Service {
         let brush = ImageBrushPresetStore.shared.presets.map {
             ImagePresetPackCore.BrushEntry(name: $0.name, settings: $0.settings)
         }
+        let batch = ImageBatchEditPresetStore.shared.presets.map {
+            ImageBatchEditPresetCore.entry(from: $0)
+        }
         return ImagePresetPackV2Core.Sections(adjust: adjust, export: export, text: text, brush: brush,
-                                              watermark: [])
+                                              watermark: [], batch: batch)
     }
 
     private static func currentFingerprint() -> String {
         ImagePresetPackV2Core.existingFingerprint(
             generic: existingGeneric(),
-            watermarkNames: ImageBatchWatermarkStore.shared.presets.map(\.name))
+            watermarkNames: ImageBatchWatermarkStore.shared.presets.map(\.name),
+            batchNames: ImageBatchEditPresetStore.shared.presets.map(\.name))
     }
 
     private static func managedAssetsDirectory() -> URL {
@@ -263,7 +270,8 @@ enum ImagePresetPackV2Service {
         }
         guard c.adjust <= ImagePresetPackV2Core.maxAdjust, c.export <= ImagePresetPackV2Core.maxExport,
               c.text <= ImagePresetPackV2Core.maxText, c.brush <= ImagePresetPackV2Core.maxBrush,
-              c.watermark <= ImagePresetPackV2Core.maxWatermark, c.total <= ImagePresetPackV2Core.maxTotal else {
+              c.watermark <= ImagePresetPackV2Core.maxWatermark, c.batch <= ImagePresetPackV2Core.maxBatch,
+              c.total <= ImagePresetPackV2Core.maxTotal else {
             return .failure(ImagePresetPackV2Service.Failure(.tooManyItems))
         }
         guard let presetsData = ImagePresetPackV2Core.encodePresets(sections) else {
@@ -550,8 +558,9 @@ enum ImagePresetPackV2Service {
         resulting.text = existing.text.count
         resulting.brush = existing.brush.count
         resulting.watermark = ImageBatchWatermarkStore.shared.presets.count
+        resulting.batch = ImageBatchEditPresetStore.shared.presets.count
         resulting.total = resulting.adjust + resulting.export + resulting.text
-            + resulting.brush + resulting.watermark
+            + resulting.brush + resulting.watermark + resulting.batch
         var items: [PreviewItem] = []
         var issues: [PreviewIssue] = []
         for item in genericPlan.items {
@@ -578,12 +587,32 @@ enum ImagePresetPackV2Service {
             }
             resulting.watermark = watermarkPlan.resultingCount
         }
-        resulting.total = resulting.adjust + resulting.export + resulting.text + resulting.brush + resulting.watermark
+        // v0.9.53 I-24：batch 段冲突计划（同 rename/skip/replace 语义）。
+        var batchPlan: [ImageBatchEditPresetCore.PlanItem] = []
+        if !source.sections.batch.isEmpty {
+            switch ImageBatchEditPresetCore.makePlan(
+                incoming: source.sections.batch,
+                existingNames: ImageBatchEditPresetStore.shared.presets.map(\.name),
+                policy: policy.rawValue) {
+            case .failure(let failure):
+                return .failure(Failure(ImagePresetPackV2Core.mapBatchFailure(failure)))
+            case .success(let plan): batchPlan = plan
+            }
+        }
+        for item in batchPlan {
+            items.append(PreviewItem(section: "batch", index: item.index, name: item.name,
+                                     finalName: item.finalName, action: item.action,
+                                     reason: item.reason))
+            if item.action == "add" || item.action == "rename" { resulting.batch += 1 }
+        }
+        resulting.total = resulting.adjust + resulting.export + resulting.text
+            + resulting.brush + resulting.watermark + resulting.batch
         guard resulting.adjust <= ImagePresetPackV2Core.maxAdjust,
               resulting.export <= ImagePresetPackV2Core.maxExport,
               resulting.text <= ImagePresetPackV2Core.maxText,
               resulting.brush <= ImagePresetPackV2Core.maxBrush,
               resulting.watermark <= ImagePresetPackV2Core.maxWatermark,
+              resulting.batch <= ImagePresetPackV2Core.maxBatch,
               resulting.total <= ImagePresetPackV2Core.maxTotal else {
             return .failure(failure("preset-limit", String(localized: "Importing these presets would exceed a preset limit.")))
         }
@@ -607,7 +636,8 @@ enum ImagePresetPackV2Service {
                                            contentHash: source.contentHash,
                                            existingFingerprint: fp, sections: source.sections,
                                            assets: source.assets, genericPlan: genericPlan,
-                                           watermarkPlan: watermarkPlan, createdAt: now)
+                                           watermarkPlan: watermarkPlan,
+                                           batchPlan: batchPlan, createdAt: now)
         return .success(preview)
     }
 
@@ -734,8 +764,11 @@ enum ImagePresetPackV2Service {
                                     text: ImageTextPresetStore.shared.presets,
                                     brush: ImageBrushPresetStore.shared.presets,
                                     watermark: ImageBatchWatermarkStore.shared.presets,
+                                    batch: ImageBatchEditPresetStore.shared.presets,
                                     newAssetURLs: [])
         let nextGeneric = genericNext(stored.genericPlan)
+        let nextBatch = batchNext(stored.batchPlan, incoming: stored.sections.batch,
+                                  existing: previous.batch, now: now)
         var writtenAssets: [URL] = []
         var nextWater = previous.watermark
         if let waterPlan = stored.watermarkPlan {
@@ -812,14 +845,19 @@ enum ImagePresetPackV2Service {
         if nextWater != previous.watermark {
             ImageBatchWatermarkStore.shared.replacePresetsForPackApply(nextWater)
         }
+        if nextBatch != previous.batch {
+            ImageBatchEditPresetStore.shared.applyImported(nextBatch)
+        }
         var undo = previous
         undo.newAssetURLs = writtenAssets
         undoSnapshot = undo
         plans.removeValue(forKey: planID)
         let appliedCount = stored.genericPlan.items.filter { $0.action == "add" || $0.action == "replace" }.count
             + (stored.watermarkPlan?.items.filter { $0.action != "skip" }.count ?? 0)
+            + stored.batchPlan.filter { $0.action != "skip" }.count
         let skippedCount = stored.genericPlan.items.filter { $0.action == "skip" }.count
             + (stored.watermarkPlan?.items.filter { $0.action == "skip" }.count ?? 0)
+            + stored.batchPlan.filter { $0.action == "skip" }.count
         let result = ApplyResult(preview: stored.preview, appliedCount: appliedCount,
                                  skippedCount: skippedCount, undoAvailable: true)
         return .success(result)
@@ -854,8 +892,12 @@ enum ImagePresetPackV2Service {
         if ImageBatchWatermarkStore.shared.presets != undo.watermark {
             ImageBatchWatermarkStore.shared.replacePresetsForPackApply(undo.watermark)
         }
+        if ImageBatchEditPresetStore.shared.presets != undo.batch {
+            ImageBatchEditPresetStore.shared.applyImported(undo.batch)
+        }
         undoSnapshot = nil
-        let restored = undo.adjust.count + undo.export.count + undo.text.count + undo.brush.count + undo.watermark.count
+        let restored = undo.adjust.count + undo.export.count + undo.text.count + undo.brush.count
+            + undo.watermark.count + undo.batch.count
         return .success((restored, removed))
     }
 
@@ -884,7 +926,38 @@ enum ImagePresetPackV2Service {
 
     static func countsJSON(_ counts: ImagePresetPackV2Core.Counts) -> [String: Any] {
         ["adjust": counts.adjust, "export": counts.export, "text": counts.text,
-         "brush": counts.brush, "watermark": counts.watermark, "total": counts.total]
+         "brush": counts.brush, "watermark": counts.watermark, "batch": counts.batch,
+         "total": counts.total]
+    }
+
+    /// v0.9.53 I-24：batch 段下一状态（replace 保留 id/createdAt；add 新建）。
+    private static func batchNext(_ plan: [ImageBatchEditPresetCore.PlanItem],
+                                  incoming: [ImageBatchEditPresetCore.BatchEntry],
+                                  existing: [ImageBatchEditPresetCore.BatchPreset],
+                                  now: Date) -> [ImageBatchEditPresetCore.BatchPreset] {
+        guard !plan.isEmpty else { return existing }
+        var next = existing
+        var added: [ImageBatchEditPresetCore.BatchPreset] = []
+        for item in plan {
+            guard incoming.indices.contains(item.index) else { continue }
+            let entry = incoming[item.index]
+            switch item.action {
+            case "replace":
+                if let idx = next.firstIndex(where: { $0.name.lowercased() == item.name.lowercased() }) {
+                    var preset = ImageBatchEditPresetCore.preset(from: entry, id: next[idx].id,
+                                                                 createdAt: next[idx].createdAt)
+                    preset.name = item.finalName
+                    next[idx] = preset
+                }
+            case "add", "rename":
+                var preset = ImageBatchEditPresetCore.preset(from: entry, createdAt: now)
+                preset.name = item.finalName
+                added.append(preset)
+            default:
+                continue
+            }
+        }
+        return added + next
     }
 
     static func previewJSON(_ preview: Preview) -> [String: Any] {

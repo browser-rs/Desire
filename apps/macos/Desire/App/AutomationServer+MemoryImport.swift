@@ -118,7 +118,17 @@ extension AutomationServer {
             "parsedCount": plan.parsedCount,
             "source": plan.sourceName ?? "",
             "bytes": plan.sourceBytes,
+            "sourceFormat": MemoryImportPreviewService.shared.sourceFormat(for: plan.planID) ?? "markdown",
+            "schema": MemoryPortableCore.schema,
         ]
+    }
+
+    /// v0.9.53 A-24：预览计划里只读画像摘要（不导入）。
+    private static func memoryImportProfilePayload(_ planID: UUID) -> [String: Any]? {
+        guard let profile = MemoryImportPreviewService.shared.profileSummary(for: planID),
+              !profile.isEmpty else { return nil }
+        return ["name": profile.name, "language": profile.language,
+                "style": profile.style, "customInstructions": profile.customInstructions]
     }
 
     private static func memoryImportReceiptPayload(
@@ -151,17 +161,26 @@ extension AutomationServer {
         case .failure(let error): return memoryImportFailure(error)
         case .success(let value): path = value
         }
+        let json: String?
+        switch memoryImportOptionalString(body, "json") {
+        case .failure(let error): return memoryImportFailure(error)
+        case .success(let value): json = value
+        }
         let profileID: UUID?
         switch memoryImportProfileID(body) {
         case .failure(let error): return memoryImportFailure(error)
         case .success(let value): profileID = value
         }
         switch MemoryImportPreviewService.shared.preview(
-            markdown: markdown, path: path, profileID: profileID) {
+            markdown: markdown, path: path, json: json, profileID: profileID) {
         case .failure(let error):
             return memoryImportFailure(error)
         case .success(let plan):
-            return memoryImportPlanPayload(plan)
+            var payload = memoryImportPlanPayload(plan)
+            if let profile = memoryImportProfilePayload(plan.planID) {
+                payload["profile"] = profile
+            }
+            return payload
         }
     }
 

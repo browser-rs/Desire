@@ -237997,6 +237997,2256 @@
           }
         }
       }
+    },
+    "A built-in task type is not supported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持此内置任务类型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持此內置任務類型。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "A task schedule is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务计划无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務計劃無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Batch cutout requires the PNG format.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量抠图需要 PNG 格式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量摳圖需要 PNG 格式。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Batch format must be jpeg, png or heic.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量格式必须为 jpeg、png 或 heic。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量格式必須為 jpeg、png 或 heic。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Bookmarks changed after the import; undo is no longer safe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入后书签已变化，无法安全撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入後書簽已變化，無法安全撤銷。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Could not read the bookmark file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取书签文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取書籤文件。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Could not save the batch preset.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存批量预设。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法保存批量預設。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Could not save the metrics import.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存指标导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法保存指標導入。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Could not write the bookmark file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入书签文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入書籤文件。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Could not write the memory backup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入记忆备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入記憶備份。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Enter a batch preset name (up to 60 characters).": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入批量预设名称（最多 60 个字符）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入批量預設名稱（最多 60 個字符）。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Metrics changed after the import; undo is no longer safe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入后指标已变化，无法安全撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入後指標已變化，無法安全撤銷。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Metrics changed after the preview. Preview again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览后指标已变化，请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽後指標已變化，請重新預覽。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "No metric changes to import.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可导入的指标变更。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可導入的指標變更。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Quality must be between 0 and 1.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "质量必须在 0 到 1 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "質量必須在 0 到 1 之間。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "Task dependencies would form a loop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务依赖会形成循环。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務依賴會形成循環。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "That batch preset no longer exists.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该批量预设已不存在。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該批量預設已不存在。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The adjust preset name is too long.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整预设名称过长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "調整預設名稱過長。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The batch preset input is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量预设输入无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量預設輸入無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The batch preset limit (50) has been reached.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到批量预设数量上限（50 个）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已達到批量預設數量上限（50 個）。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The bookmark backup failed its checksum check.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签备份校验和检查失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書簽備份校驗和檢查失敗。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The bookmark file contains an invalid bookmark.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签文件包含无效书签。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤文件包含無效書簽。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The bookmark file has no bookmarks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签文件中没有书签。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤文件中沒有書簽。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The bookmark file has too many entries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签文件条目过多。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤文件條目過多。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The bookmark file is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签文件无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤文件無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The bookmark file is too large.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签文件过大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤文件過大。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The export queue file is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出队列文件无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出隊列文件無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The export queue file is too large.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出队列文件过大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出隊列文件過大。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The export queue file uses an unsupported schema.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出队列文件使用了不支持的 schema。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出隊列文件使用了不支持的 schema。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The filter value is too long.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滤镜值过长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "濾鏡值過長。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The import preview expired or bookmarks changed. Preview again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入预览已过期或书签已变化，请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入預覽已過期或書簽已變化，請重新預覽。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The import preview expired. Preview again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入预览已过期，请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入預覽已過期，請重新預覽。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The inline adjust parameters are too large.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内联调整参数过大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內聯調整參數過大。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The memory JSON backup is not valid JSON.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆 JSON 备份不是有效的 JSON。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶 JSON 備份不是有效的 JSON。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The memory backup has no facts to import.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆备份中没有可导入的事实。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶備份中沒有可導入的事實。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The memory backup is too large.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆备份过大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶備份過大。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The metrics import input is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指标导入输入无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指標導入輸入無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The pack contains duplicate batch preset names.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设包包含重复的批量预设名称。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設包包含重復的批量預設名稱。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The saved undo record is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的撤销记录无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的撤銷記錄無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The task file has too many tasks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务文件中的任务过多。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務文件中的任務過多。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The task file is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务文件无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務文件無效。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "The task file is too large.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务文件过大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務文件過大。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "There is no metrics import to undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可撤销的指标导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可撤銷的指標導入。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "This file is not a Desire bookmark backup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该文件不是 Desire 书签备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該文件不是 Desire 書簽備份。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "This file is not a Desire task export.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该文件不是 Desire 任务导出文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該文件不是 Desire 任務導出文件。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "This memory backup is invalid or failed its checksum.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该记忆备份无效或校验和检查失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該記憶備份無效或校驗和檢查失敗。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "This memory backup uses an unsupported schema.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该记忆备份使用了不支持的 schema。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該記憶備份使用了不支持的 schema。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "This task export uses an unsupported schema.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该任务导出文件使用了不支持的 schema。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該任務導出文件使用了不支持的 schema。"
+          }
+        }
+      },
+      "comment": "v0.9.53 new core error message"
+    },
+    "This export cannot be requeued (it was interrupted or cancelled without saved parameters).": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法重新排队此导出（被中断或取消且没有保存参数）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新排隊此導出（被中斷或取消且沒有保存參數）。"
+          }
+        }
+      },
+      "comment": "v0.9.53 V-25 requeue error"
+    },
+    "Batch preset": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量預設"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Delete \"%@\"…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除“%@”…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除“%@”…"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Delete batch preset \"%@\"?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除批量预设“%@”？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除批量預設“%@”？"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Deleted batch preset \"%@\".": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除批量预设“%@”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已刪除批量預設“%@”。"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Save Batch Preset": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存批量预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存批量預設"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Saved batch preset \"%@\".": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存批量预设“%@”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存批量預設“%@”。"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Saves the current format, quality, long edge, cutout, subfolder, adjust preset and inline adjust parameters under a name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将当前格式、质量、长边、抠图、包含子文件夹、调整预设与内联调整参数保存为命名预设。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將當前格式、質量、長邊、摳圖、包含子文件夾、調整預設與內聯調整參數保存為命名預設。"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "This removes the saved preset; existing jobs and files are not changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会删除已保存的预设；不会改动已有作业与文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這會刪除已保存的預設；不會改動已有作業與文件。"
+          }
+        }
+      },
+      "comment": "v0.9.53 I-24 batch preset UI"
+    },
+    "Export Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出隊列"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Exports run one at a time. Interrupted or cancelled exports can be requeued when their saved parameters are available; finished records can be cleared without deleting files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出任务逐个串行执行。被中断或取消的导出在保存参数可用时可重新排队；清理已完成记录不会删除文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出任務逐個串行執行。被中斷或取消的導出在保存參數可用時可重新排隊；清理已完成記錄不會刪除文件。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Queue (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列（%lld）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隊列（%lld）"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export queue: interrupted/failed exports, requeue and clear finished": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出队列：被中断/失败的导出、重新排队与清理已完成记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出隊列：被中斷/失敗的導出、重新排隊與清理已完成記錄"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export requeued.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重新排队导出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重新排隊導出。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export retry started.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开始重试导出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已開始重試導出。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Cancellation requested for the export.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已请求取消导出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已請求取消導出。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Total %lld · Done %lld · Failed %lld · Interrupted %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld · 完成 %lld · 失败 %lld · 已中断 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld · 完成 %lld · 失敗 %lld · 已中斷 %lld"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "The saved export queue could not be read; it was reset.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取已保存的导出队列，已重置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取已保存的導出隊列，已重置。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "No exports in the queue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列中没有导出任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隊列中沒有導出任務。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Removed %lld finished record(s).": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 条已完成记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 條已完成記錄。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "That export is not running (state: %@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该导出未在运行（状态：%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該導出未在運行（狀態：%@）"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "This export job predates queue persistence; details may be limited.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此导出任务早于队列持久化；详情可能有限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此導出任務早於隊列持久化；詳情可能有限。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export JSON (Unsigned)…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 JSON（未签名）…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出 JSON（未簽名）…"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export Signed Package…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出签名包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出簽名包…"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export this adapter (unsigned JSON or a signed package using this Mac's signing key)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出此适配器（未签名 JSON 或使用本机签名密钥的签名包）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出此適配器（未簽名 JSON 或使用本機簽名密鑰的簽名包）"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export Signed Adapter": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出签名适配器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出簽名適配器"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Could not create the signing key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建签名密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法創建簽名密鑰。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "My Signing Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的簽名密鑰"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Copy Fingerprint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制指纹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製指紋"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Copy Public Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制公钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製公鑰"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Rotate Key…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换密钥…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換密鑰…"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "No signing key on this Mac yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Mac 尚无签名密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Mac 尚無簽名密鑰。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Create Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "創建密鑰"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Stored in this Mac's secure vault; the private key is never shown, exported, synced or backed up. New fingerprints are trusted locally as “This Mac”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在此 Mac 的安全保险库中；私钥永不显示、导出、同步或备份。新指纹会自动作为“此 Mac”在本机信任。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在此 Mac 的安全保險庫中；私鑰永不顯示、導出、同步或備份。新指紋會自動作為“此 Mac”在本機信任。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Copied signing key fingerprint.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制签名密钥指纹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製簽名密鑰指紋。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Copied signing public key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制签名公钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製簽名公鑰。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Created this Mac's signing key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已创建此 Mac 的签名密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已創建此 Mac 的簽名密鑰。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Rotate this Mac's signing key?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换此 Mac 的签名密钥？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換此 Mac 的簽名密鑰？"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "A new fingerprint is created and trusted locally. The old fingerprint stays trusted until you revoke it; packages signed with the old key keep verifying while it is trusted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将创建新指纹并在本机信任。旧指纹在手动吊销前仍保持信任；用旧密钥签名的包在信任期间仍可通过验证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將創建新指紋並在本機信任。舊指紋在手動吊銷前仍保持信任；用舊密鑰簽名的包在信任期間仍可通過驗證。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Rotate": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Could not rotate the signing key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法轮换签名密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法輪換簽名密鑰。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Rotated this Mac's signing key. The new fingerprint is trusted locally.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已轮换此 Mac 的签名密钥，新指纹已在本机信任。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已輪換此 Mac 的簽名密鑰，新指紋已在本機信任。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Markdown or JSON backup exported from Desire memory, up to 1 MB and 500 facts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 Desire 记忆导出的 Markdown 或 JSON 备份，最大 1 MB、500 条事实。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 Desire 記憶導出的 Markdown 或 JSON 備份，最大 1 MB、500 條事實。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Paste Text or JSON": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴文本或 JSON"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘貼文本或 JSON"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Profile (shown for reference; not imported)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像（仅供参考，不会导入）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畫像（僅供參考，不會導入）"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "JSON backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 備份"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Legacy JSON": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧版 JSON"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊版 JSON"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export JSON Backup…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 JSON 备份…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出 JSON 備份…"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Export memory as Markdown or a JSON backup (to Downloads)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将记忆导出为 Markdown 或 JSON 备份（到“下载”文件夹）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將記憶導出為 Markdown 或 JSON 備份（到“下載”文件夾）"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Import memory from Markdown or a JSON backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 Markdown 或 JSON 备份导入记忆"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 Markdown 或 JSON 備份導入記憶"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Titles, links, folders, tags and added dates only — nothing is written until you confirm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅包含标题、链接、文件夹、标签与添加时间——确认前不会写入任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅包含標題、鏈接、文件夾、標籤與添加時間——確認前不會寫入任何內容。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Existing bookmark: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有书签：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有書簽：%@"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Same URL appears earlier in this file": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一 URL 在此文件中更早出现"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一 URL 在此文件中更早出現"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "title differs": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题不同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題不同"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "folder differs": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹不同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夾不同"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "tags differ": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签不同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標籤不同"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Will import %lld bookmark(s)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将导入 %lld 条书签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將導入 %lld 條書簽"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Imported %lld · merged %lld · skipped %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入 %lld · 合并 %lld · 跳过 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已導入 %lld · 合併 %lld · 跳過 %lld"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "%lld conflict row(s) will be skipped unless you choose Merge.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条冲突行默认跳过，除非选择合并。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 條衝突行默認跳過，除非選擇合併。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Restored the previous bookmark tree.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复之前的书签树。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢復之前的書簽樹。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Conflict rows are skipped by default. Merge unions tags and updates non-empty titles while keeping the existing bookmark's id and folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冲突行默认跳过。合并会并集标签并更新非空标题，保留既有书签的 id 与文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突行默認跳過。合併會並集標籤並更新非空標題，保留既有書簽的 id 與文件夾。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Choose a portable bookmark file (JSON, CSV or bookmarks HTML) to preview before importing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择可移植书签文件（JSON、CSV 或书签 HTML）以在导入前预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇可移植書籤文件（JSON、CSV 或書簽 HTML）以在導入前預覽。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Portable…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可移植…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可移植…"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Post": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帖子"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帖子"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Append": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Unchanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未变化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未變化"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Import Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入变更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入變更"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Import %lld Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 %lld 项变更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入 %lld 項變更"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Restored %lld post(s) to their previous metrics.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将 %lld 个帖子恢复到之前的指标。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將 %lld 個帖子恢復到之前的指標。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Replaced %lld · appended %lld · unchanged %lld · skipped %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换 %lld · 追加 %lld · 未变化 %lld · 跳过 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替換 %lld · 追加 %lld · 未變化 %lld · 跳過 %lld"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Only the first 200 changes are listed; all matched rows are applied.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅列出前 200 项变更；所有匹配行都会被应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅列出前 200 項變更；所有匹配行都會被應用。"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "%lld unmatched": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 未匹配"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 未匹配"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Print: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打印：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打印：%@"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Print area": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打印区域"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打印區域"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "Portable Import": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可移植导入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可移植導入"
+          }
+        }
+      },
+      "comment": "v0.9.53 UI"
+    },
+    "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title. Preview shows old → new values; same-day rows replace only when source and window match, otherwise a new snapshot is appended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平台仪表盘导出的 CSV/TSV。按 URL 优先、其次精确标题匹配。预览显示旧值 → 新值；同日行仅在来源与窗口匹配时替换，否则追加新快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平台儀錶盤導出的 CSV/TSV。按 URL 優先、其次精確標題匹配。預覽顯示舊值 → 新值；同日行僅在來源與窗口匹配時替換，否則追加新快照。"
+          }
+        }
+      },
+      "comment": "v0.9.53 P-25 subtitle"
+    },
+    "%lld row(s) skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过 %lld 行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳過 %lld 行"
+          }
+        }
+      },
+      "comment": "v0.9.53 W-25 task import"
     }
   },
   "version": "1.0"

@@ -92,7 +92,7 @@ struct MemoryImportPreviewSheet: View {
             HStack(spacing: 8) {
                 Button(String(localized: "Choose File…")) { chooseFile() }
                     .accessibilityIdentifier("memory.import.chooseFile")
-                Text(String(localized: "Markdown exported from Desire memory, up to 1 MB and 500 facts."))
+                Text(String(localized: "Markdown or JSON backup exported from Desire memory, up to 1 MB and 500 facts."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -101,13 +101,13 @@ struct MemoryImportPreviewSheet: View {
             HStack(spacing: 8) {
                 Button(showPaste
                        ? String(localized: "Hide Pasted Text")
-                       : String(localized: "Paste Markdown")) {
+                       : String(localized: "Paste Text or JSON")) {
                     showPaste.toggle()
                 }
                 Spacer()
                 if showPaste {
                     Button(String(localized: "Preview Pasted Text")) {
-                        loadPreview(markdown: pastedMarkdown, path: nil)
+                        loadPreviewPasted(pastedMarkdown)
                     }
                     .disabled(pastedMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -141,7 +141,29 @@ struct MemoryImportPreviewSheet: View {
                 Text(String(format: String(localized: "Parsed %lld"), Int64(plan.parsedCount)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let format = MemoryImportPreviewService.shared.sourceFormat(for: plan.planID) {
+                    Text(sourceFormatLabel(format))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                        .accessibilityIdentifier("memory.import.format")
+                }
                 Spacer()
+            }
+            if let profile = MemoryImportPreviewService.shared.profileSummary(for: plan.planID),
+               !profile.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "Profile (shown for reference; not imported)"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(profileSummaryLine(profile))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("memory.import.profile")
+                }
             }
             HStack(spacing: 6) {
                 countChip(String(localized: "New facts"), value: plan.counts.new, color: .green)
@@ -437,6 +459,12 @@ struct MemoryImportPreviewSheet: View {
             return String(localized: "Imported memories changed or were removed; undo is no longer safe.")
         case .writeFailed:
             return String(localized: "Could not save the imported memories.")
+        case .invalidJSON:
+            return String(localized: "The memory JSON backup is not valid JSON.")
+        case .unsupportedSchema:
+            return String(localized: "This memory backup uses an unsupported schema.")
+        case .invalidPack:
+            return String(localized: "This memory backup is invalid or failed its checksum.")
         case .none:
             return String(localized: "Import failed")
         }
@@ -458,12 +486,65 @@ struct MemoryImportPreviewSheet: View {
 
     private func chooseFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText, .utf8PlainText]
+        panel.allowedContentTypes = [.plainText, .utf8PlainText, .json, .data]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         loadPreview(markdown: nil, path: url.path)
+    }
+
+    private func loadPreviewPasted(_ text: String) {
+        if let plan {
+            MemoryImportPreviewService.shared.discardPlan(plan.planID)
+        }
+        plan = nil
+        selectedIndices = []
+        receipt = nil
+        undoMessage = nil
+        errorCode = nil
+        isWorking = true
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result: Result<MemoryImportPlanCore.Plan, MemoryImportPlanCore.Failure>
+        if trimmed.hasPrefix("{") || trimmed.hasPrefix("[") {
+            result = MemoryImportPreviewService.shared.preview(
+                markdown: nil, path: nil, json: text, profileID: profileID)
+        } else {
+            result = MemoryImportPreviewService.shared.preview(
+                markdown: text, path: nil, json: nil, profileID: profileID)
+        }
+        isWorking = false
+        handlePreviewResult(result)
+    }
+
+    private func sourceFormatLabel(_ format: String) -> String {
+        switch format {
+        case "json-v1": return String(localized: "JSON backup")
+        case "legacy-object", "legacy-array": return String(localized: "Legacy JSON")
+        default: return String(localized: "Markdown")
+        }
+    }
+
+    private func profileSummaryLine(_ profile: MemoryPortableCore.Profile) -> String {
+        var parts: [String] = []
+        if !profile.name.isEmpty { parts.append(profile.name) }
+        if !profile.language.isEmpty { parts.append(profile.language) }
+        if !profile.style.isEmpty { parts.append(profile.style) }
+        if !profile.customInstructions.isEmpty { parts.append(profile.customInstructions) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func handlePreviewResult(_ result: Result<MemoryImportPlanCore.Plan,
+                                     MemoryImportPlanCore.Failure>) {
+        switch result {
+        case .failure(let error):
+            errorCode = error.rawValue
+        case .success(let loaded):
+            plan = loaded
+            selectedIndices = Set(loaded.rows
+                .filter { $0.classification.isNew }
+                .map(\.index))
+        }
     }
 
     private func loadPreview(markdown: String?, path: String?) {

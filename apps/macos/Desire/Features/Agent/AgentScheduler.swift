@@ -662,91 +662,249 @@ final class AgentScheduler: ObservableObject {
         return task
     }
 
-    /// 任务配置 JSON 导出/导入（v0.8.20 替人干活 18）：名称/提示词/节奏/
-    /// 链/夜间开关——导入按名冲突询问覆盖（返回 conflicts 让 UI 确认）。
+    /// 任务配置 JSON 导出/导入（v0.8.20 替人干活 18；v0.9.53 W-25 补全为
+    /// `desire-tasks/2`：含 timeZone/trigger(deeplink)/contextPacks/retryLimit/builtin/
+    /// jobTemplate/isEnabled；秘密与路径型触发只标 redacted；兼容旧 v1）。
     func exportJSON() -> String {
-        let rows: [[String: Any]] = tasks.map { task in
-            var row: [String: Any] = [
-                "name": task.name,
-                "prompt": task.prompt,
-                "isEnabled": task.isEnabled,
-            ]
-            switch task.recurrence {
-            case .everyMinutes(let m): row["everyMinutes"] = m
-            case .daily(let h, let m): row["daily"] = [h, m]
-            case .weekly(let wd, let h, let m): row["weekly"] = [wd, h, m]
-            case .monthly(let d, let h, let m): row["monthly"] = [d, h, m]
-            case .once(let at): row["onceAt"] = ISO8601DateFormatter().string(from: at)
+        let contextPacks = ContextPackStore.shared.packs
+        let rows: [TaskPortableCore.TaskRow] = tasks.map { task in
+            let recurrence = Self.portableRecurrence(task.recurrence)
+            var redacted: [String] = []
+            var trigger: TaskPortableCore.TriggerRow? = nil
+            if let raw = task.trigger {
+                let sanitized = TaskPortableCore.sanitizeTrigger(
+                    kind: raw.kind.rawValue, value: raw.value,
+                    debounceSeconds: raw.debounceSeconds,
+                    minIntervalSeconds: raw.minIntervalSeconds,
+                    keywords: raw.keywords, keywordMode: raw.keywordMode,
+                    excludeKeywords: raw.excludeKeywords,
+                    requireTimestamp: raw.requireTimestamp)
+                trigger = sanitized.trigger
+                if let label = sanitized.redacted { redacted.append(label) }
             }
-            if let chain = task.chainTo { row["chainTo"] = chain }
-            if let deps = task.dependsOn, !deps.isEmpty { row["dependsOn"] = deps }
-            if let template = task.jobTemplate { row["jobTemplate"] = template }
-            if let budget = task.dailyTokenBudget { row["dailyTokenBudget"] = budget }
-            if task.deferInQuietHours == true { row["deferQuiet"] = true }
-            return row
+            var packNames: [String]? = nil
+            if let ids = task.contextPackIDs, !ids.isEmpty {
+                var names: [String] = []
+                for id in ids {
+                    if let pack = contextPacks.first(where: { $0.id == id }) {
+                        names.append(pack.name)
+                    } else {
+                        redacted.append("contextPack:\(id.uuidString.prefix(8))")
+                    }
+                }
+                packNames = TaskPortableCore.normalizeContextPacks(names)
+                if packNames?.isEmpty == true { packNames = nil }
+            }
+            return TaskPortableCore.TaskRow(
+                name: task.name, prompt: task.prompt, isEnabled: task.isEnabled,
+                builtin: task.builtin, jobTemplate: task.jobTemplate,
+                retryLimit: task.retryLimit, dailyTokenBudget: task.dailyTokenBudget,
+                timeZone: task.timeZone, deferInQuietHours: task.deferInQuietHours,
+                chainTo: task.chainTo, dependsOn: task.dependsOn,
+                contextPacks: packNames, trigger: trigger,
+                recurrence: recurrence, redacted: redacted)
         }
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: ["tasks": rows], options: [.prettyPrinted, .sortedKeys]) else { return "{}" }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.9.53"
+        let pack = TaskPortableCore.Pack(exportedAt: Date(), appVersion: version, tasks: rows)
+        guard let data = TaskPortableCore.encode(pack) else { return "{}" }
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
-    /// 导入：返回 (added, skippedByName)——按名冲突跳过（UI 可先删再导）。
-    func importJSON(_ text: String) -> (added: Int, skipped: [String]) {
-        guard let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-              let rows = obj["tasks"] as? [[String: Any]] else { return (0, []) }
-        var added = 0
-        var skipped: [String] = []
-        let outerSuppressed = configCaptureSuppressed
-        configCaptureSuppressed = true
-        defer {
-            configCaptureSuppressed = outerSuppressed
-            if !outerSuppressed, added > 0 {
-                TaskConfigHistoryStore.shared.capture(tasks: tasks)
-            }
+    private static func portableRecurrence(_ recurrence: ScheduledTask.Recurrence) -> TaskPortableCore.RecurrenceRow {
+        switch recurrence {
+        case .everyMinutes(let m):
+            return .init(kind: "everyMinutes", minutes: m)
+        case .daily(let h, let m):
+            return .init(kind: "daily", hour: h, minute: m)
+        case .weekly(let wd, let h, let m):
+            return .init(kind: "weekly", hour: h, minute: m, weekday: wd)
+        case .monthly(let d, let h, let m):
+            return .init(kind: "monthly", hour: h, minute: m, day: d)
+        case .once(let at):
+            return .init(kind: "once", at: TaskPortableCore.isoString(at))
         }
-        for row in rows {
-            guard let name = row["name"] as? String,
-                  let prompt = row["prompt"] as? String else { continue }
-            let recurrence: ScheduledTask.Recurrence?
-            if let m = row["everyMinutes"] as? Int {
-                recurrence = .everyMinutes(m)
-            } else if let pair = row["daily"] as? [Int], pair.count == 2 {
-                recurrence = .daily(hour: pair[0], minute: pair[1])
-            } else if let triple = row["weekly"] as? [Int], triple.count == 3 {
-                recurrence = .weekly(weekday: triple[0], hour: triple[1], minute: triple[2])
-            } else if let triple = row["monthly"] as? [Int], triple.count == 3 {
-                recurrence = .monthly(day: min(28, max(1, triple[0])),
-                                      hour: triple[1], minute: triple[2])
-            } else if let raw = row["onceAt"] as? String {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                if let at = formatter.date(from: raw)
-                    ?? ISO8601DateFormatter().date(from: raw) {
-                    recurrence = .once(at: at)
-                } else {
-                    recurrence = nil
-                }
-            } else {
-                recurrence = nil
-            }
-            guard let rec = recurrence else { continue }
-            if tasks.contains(where: { $0.name == name }) {
-                skipped.append(name)
+    }
+
+    private static func schedulerRecurrence(_ row: TaskPortableCore.RecurrenceRow) -> ScheduledTask.Recurrence? {
+        switch row.kind {
+        case "everyMinutes":
+            guard let m = row.minutes, m >= 1, m <= 10_080 else { return nil }
+            return .everyMinutes(m)
+        case "daily":
+            guard let h = row.hour, let m = row.minute, (0...23).contains(h), (0...59).contains(m) else { return nil }
+            return .daily(hour: h, minute: m)
+        case "weekly":
+            guard let wd = row.weekday, let h = row.hour, let m = row.minute,
+                  (1...7).contains(wd), (0...23).contains(h), (0...59).contains(m) else { return nil }
+            return .weekly(weekday: wd, hour: h, minute: m)
+        case "monthly":
+            guard let d = row.day, let h = row.hour, let m = row.minute,
+                  (1...28).contains(d), (0...23).contains(h), (0...59).contains(m) else { return nil }
+            return .monthly(day: d, hour: h, minute: m)
+        case "once":
+            guard let raw = row.at, let date = TaskPortableCore.parseISO(raw) else { return nil }
+            return .once(at: date)
+        default:
+            return nil
+        }
+    }
+
+    struct PortableImportReceipt: Equatable, Sendable {
+        struct SkippedRow: Equatable, Sendable {
+            var name: String
+            var reason: String
+        }
+        var added: Int
+        var skipped: [SkippedRow]
+        var warnings: [String]
+    }
+
+    /// 导入 v0.9.53 W-25：`desire-tasks/2` 或 legacy v1；按名冲突/非法行跳过；
+    /// 批量构造后一次 `restoreTasks`（一次配置历史捕获），有 deeplink 触发则 reload。
+    func importPortable(_ text: String) -> Result<PortableImportReceipt, TaskPortableCore.Failure> {
+        guard let data = text.data(using: .utf8) else { return .failure(.invalidInput) }
+        let decoded: TaskPortableCore.Decoded
+        switch TaskPortableCore.decode(data) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let value): decoded = value
+        }
+        let now = Date()
+        var warnings: [String] = decoded.warnings
+        var skipped: [PortableImportReceipt.SkippedRow] = []
+        var drafts: [ScheduledTask] = []
+        var batchNames = Set(tasks.map { $0.name.lowercased() })
+        var hasTrigger = false
+        let packs = ContextPackStore.shared.packs
+        for row in decoded.rows {
+            let trimmedName = row.row.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let reason = TaskPortableCore.rowSkipReason(row.row, now: now) {
+                skipped.append(.init(name: trimmedName.isEmpty ? "(unnamed)" : trimmedName, reason: reason))
                 continue
             }
-            let task = add(name: name, prompt: prompt, recurrence: rec)
-            guard let task else { continue }
-            if let budget = row["dailyTokenBudget"] as? Int {
-                setDailyTokenBudget(budget, for: task.id)
+            let key = trimmedName.lowercased()
+            if batchNames.contains(key) {
+                skipped.append(.init(name: trimmedName, reason: "name-conflict"))
+                continue
             }
-            if let chain = row["chainTo"] as? String { setChain(from: name, to: chain) }
-            if let deps = row["dependsOn"] as? [String], !deps.isEmpty {
-                setDependencies(from: name, to: deps)
+            guard let rec = Self.schedulerRecurrence(row.row.recurrence) else {
+                skipped.append(.init(name: trimmedName, reason: "invalid-recurrence"))
+                continue
             }
-            if row["deferQuiet"] as? Bool == true { setQuietDeferral(named: name, true) }
-            added += 1
+            var timeZone: String? = nil
+            if let raw = row.row.timeZone?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+                if TimeZone(identifier: raw) != nil {
+                    timeZone = raw
+                } else {
+                    warnings.append("invalid-timezone:\(trimmedName)")
+                }
+            }
+            var packsIDs: [UUID]? = nil
+            if let names = row.row.contextPacks, !names.isEmpty {
+                var ids: [UUID] = []
+                for name in names {
+                    if let hit = packs.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                        ids.append(hit.id)
+                    } else {
+                        warnings.append("dropped-context-pack:\(name)")
+                    }
+                }
+                packsIDs = ids.isEmpty ? nil : ids
+            }
+            if let template = row.row.jobTemplate, !template.isEmpty,
+               JobTemplateStore.shared.template(named: template) == nil {
+                warnings.append("unknown-job-template:\(trimmedName)")
+            }
+            var trigger: ScheduledTask.TaskTrigger? = nil
+            if let t = row.row.trigger, t.kind == "deeplink", !t.value.isEmpty {
+                trigger = ScheduledTask.TaskTrigger(
+                    kind: .deeplink, value: t.value,
+                    debounceSeconds: t.debounceSeconds,
+                    minIntervalSeconds: t.minIntervalSeconds,
+                    keywords: t.keywords, keywordMode: t.keywordMode,
+                    requireTimestamp: t.requireTimestamp,
+                    excludeKeywords: t.excludeKeywords)
+                hasTrigger = true
+            }
+            var budget = row.row.dailyTokenBudget
+            if let b = budget, b <= 0 { budget = nil }
+            var retries = row.row.retryLimit
+            if let r = retries, r < 0 { retries = nil }
+            let task = ScheduledTask(
+                id: UUID(), name: trimmedName, prompt: row.row.prompt,
+                builtin: row.row.builtin, recurrence: rec,
+                isEnabled: row.row.isEnabled, createdAt: now,
+                lastFiredAt: now, chainTo: nil,
+                deferInQuietHours: row.row.deferInQuietHours, lastResult: nil,
+                jobTemplate: row.row.jobTemplate, retryLimit: retries,
+                dailyTokenBudget: budget,
+                contextPackIDs: packsIDs, trigger: trigger,
+                timeZone: timeZone, dependsOn: nil)
+            drafts.append(task)
+            batchNames.insert(key)
         }
-        return (added, skipped)
+        if drafts.isEmpty {
+            return .success(PortableImportReceipt(added: 0, skipped: skipped, warnings: warnings))
+        }
+        // Resolve references against final set (existing + drafts); drop dangling with warnings.
+        let existingNames = Set(tasks.map(\.name))
+        let draftNames = Set(drafts.map(\.name))
+        let allNames = existingNames.union(draftNames)
+        let rowByName = Dictionary(decoded.rows.map { ($0.row.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0.row) },
+                                   uniquingKeysWith: { first, _ in first })
+        for idx in drafts.indices {
+            let name = drafts[idx].name
+            guard let row = rowByName[name.lowercased()] else { continue }
+            if let chain = row.chainTo?.trimmingCharacters(in: .whitespacesAndNewlines), !chain.isEmpty {
+                if allNames.contains(chain), chain != name {
+                    drafts[idx].chainTo = chain
+                } else {
+                    warnings.append("dropped-reference:\(name)→\(chain)")
+                }
+            }
+            if let deps = row.dependsOn {
+                var kept: [String] = []
+                for dep in deps {
+                    let trimmed = dep.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { continue }
+                    if allNames.contains(trimmed), trimmed != name {
+                        kept.append(trimmed)
+                    } else {
+                        warnings.append("dropped-reference:\(name)→\(trimmed)")
+                    }
+                }
+                drafts[idx].dependsOn = kept.isEmpty ? nil : kept
+            }
+        }
+        // DAG validation over the final graph (chainTo + dependsOn edges).
+        var finalTasks = tasks
+        finalTasks.append(contentsOf: drafts)
+        let nodes = finalTasks.map { task in
+            TaskDAGCore.Node(name: task.name, dependsOn: task.dependsOn ?? [], chainTo: task.chainTo)
+        }
+        if TaskDAGCore.hasCycle(nodes: nodes) {
+            return .failure(.dagInvalid)
+        }
+        for draft in drafts {
+            if let deps = draft.dependsOn, !deps.isEmpty,
+               let error = TaskDAGCore.validationError(task: draft.name, dependencies: deps, nodes: nodes) {
+                _ = error
+                return .failure(.dagInvalid)
+            }
+        }
+        let old = tasks
+        restoreTasks(old + drafts)
+        if hasTrigger { TaskTriggerCenter.shared.reload() }
+        return .success(PortableImportReceipt(added: drafts.count, skipped: skipped, warnings: warnings))
+    }
+
+    /// 兼容旧签名（v0.9.53 内部走 `importPortable`）。
+    func importJSON(_ text: String) -> (added: Int, skipped: [String]) {
+        switch importPortable(text) {
+        case .failure:
+            return (0, [])
+        case .success(let receipt):
+            return (receipt.added, receipt.skipped.map(\.name))
+        }
     }
 
     /// 夜间窗口开关（v0.8.19 替人干活 20）。

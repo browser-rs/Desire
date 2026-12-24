@@ -888,6 +888,13 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/TaskEditCore.swift
   apps/macos/Desire/Features/VideoPro/VideoDraftIndexCore.swift
   apps/macos/Desire/Features/Promotion/PromotionAccountHealthStoreCore.swift
+  apps/macos/Desire/Features/Bookmarks/BookmarkPortableCore.swift
+  apps/macos/Desire/Features/Agent/Memory/MemoryPortableCore.swift
+  apps/macos/Desire/Features/Agent/TaskPortableCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoExportQueueCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageBatchEditPresetCore.swift
+  apps/macos/Desire/Features/Office/XLSXPrintSetupCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionMetricsImportPlanCore.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

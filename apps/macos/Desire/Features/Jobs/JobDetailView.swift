@@ -5,6 +5,7 @@ import SwiftUI
 struct JobDetailView: View {
     @ObservedObject private var jobs = JobStore.shared
     @ObservedObject private var watches = JobWatchStore.shared
+    @ObservedObject private var exportQueue = VideoExportQueue.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent: Color
     let jobID: UUID
@@ -138,6 +139,14 @@ struct JobDetailView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
+                }
+                // v0.9.53 V-25：VideoPro 导出队列 Job 详情（取消/重试/重排/Show in Finder）。
+                if job.source == "videopro" {
+                    VideoExportJobSummaryView(job: job,
+                                              entry: exportQueue.entries.first { $0.id == job.id },
+                                              requeue: { requeueVideoExport(job.id) },
+                                              retry: { retryVideoExport(job.id) },
+                                              cancel: { cancelVideoExport(job.id) })
                 }
                 if job.source == "videoBatch", let videoBatchView {
                     VideoBatchSummaryView(
@@ -402,6 +411,134 @@ struct JobDetailView: View {
         case .needsReview, .needsApproval: .orange
         case .cancelled: .secondary
         default: appAccent
+        }
+    }
+
+    // MARK: - VideoPro export queue actions (v0.9.53 V-25)
+
+    private func requeueVideoExport(_ id: UUID) {
+        switch VideoExportQueue.shared.requeue(jobID: id) {
+        case .success:
+            message = String(localized: "Export requeued.")
+        case .failure(let error):
+            message = error.message
+        }
+    }
+
+    private func retryVideoExport(_ id: UUID) {
+        switch VideoExportQueue.shared.retry(jobID: id) {
+        case .success:
+            message = String(localized: "Export retry started.")
+        case .failure(let error):
+            message = error.message
+        }
+    }
+
+    private func cancelVideoExport(_ id: UUID) {
+        VideoExportQueue.shared.cancel(id)
+        message = String(localized: "Cancellation requested for the export.")
+    }
+}
+
+/// v0.9.53 V-25：VideoPro 导出 Job 摘要（读队列条目 + JobRecord）。
+struct VideoExportJobSummaryView: View {
+    let job: JobRecord
+    let entry: VideoExportQueue.Entry?
+    let requeue: () -> Void
+    let retry: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "film")
+                    .foregroundStyle(.secondary)
+                Text(stateLabel)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .accessibilityIdentifier("jobs.videopro.state")
+                if let entry {
+                    if !entry.presetName.isEmpty {
+                        Text(entry.presetName)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    if let s = entry.rangeStart, let e = entry.rangeEnd {
+                        Text(String(format: "%.2fs–%.2fs", s, e))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+            }
+            if let entry {
+                Text(entry.destination.path)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let code = entry.errorCode, !code.isEmpty {
+                    Text(code)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.orange)
+                }
+                if let guidance = entry.guidance, !guidance.isEmpty, guidance != "interrupted" {
+                    Text(guidance)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            } else {
+                Text(String(localized: "This export job predates queue persistence; details may be limited."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                if let entry {
+                    if entry.state == "queued" || entry.state == "running" {
+                        Button(String(localized: "Cancel")) { cancel() }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("jobs.videopro.cancel")
+                    }
+                    if entry.state == "failed" {
+                        Button(String(localized: "Retry")) { retry() }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("jobs.videopro.retry")
+                    }
+                    if entry.state == "interrupted" || entry.state == "cancelled" {
+                        Button(String(localized: "Requeue")) { requeue() }
+                            .controlSize(.small)
+                            .disabled(entry.retriedBy != nil || !VideoExportQueue.shared.payloadAvailable(for: entry.id))
+                            .accessibilityIdentifier("jobs.videopro.requeue")
+                    }
+                    if entry.state == "done",
+                       FileManager.default.fileExists(atPath: entry.destination.path) {
+                        Button(String(localized: "Show in Finder")) {
+                            NSWorkspace.shared.activateFileViewerSelecting([entry.destination])
+                        }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("jobs.videopro.reveal")
+                    }
+                }
+                Spacer()
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.04)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("jobs.videopro.panel")
+    }
+
+    private var stateLabel: String {
+        let state = entry?.state ?? (job.state == .done ? "done" : job.state.label.lowercased())
+        switch state {
+        case "queued": return String(localized: "Queued")
+        case "running": return String(localized: "Running")
+        case "done": return String(localized: "Done")
+        case "failed": return String(localized: "Failed")
+        case "cancelled": return String(localized: "Cancelled")
+        case "interrupted": return String(localized: "Interrupted")
+        default: return state
         }
     }
 }

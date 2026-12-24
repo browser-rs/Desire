@@ -427,15 +427,19 @@ struct DPPSettingsSection: View {
                 )) {
                     adapterUpdateReport(adapter)
                 }
-                Button {
-                    exportAdapter(adapter)
+                Menu {
+                    Button(String(localized: "Export JSON (Unsigned)…")) { exportAdapter(adapter) }
+                    Button(String(localized: "Export Signed Package…")) { exportSignedAdapter(adapter) }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .help(String(localized: "Export this adapter (rules and protocol body only — measured speed and refinements stay local)"))
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(String(localized: "Export this adapter (unsigned JSON or a signed package using this Mac's signing key)"))
+                .accessibilityIdentifier("dpp.adapter.export.\(adapter.name)")
                 Button {
                     historyAdapter = adapter.name
                 } label: {
@@ -616,6 +620,38 @@ struct DPPSettingsSection: View {
                 _ = try adapters.exportPackage(named: adapter.name, to: url)
             } catch {
                 exportError = error.localizedDescription
+            }
+        }
+    }
+
+    /// v0.9.53 F-24：用本机签名密钥导出标准 Ed25519 签名信封（无密钥时先生成）。
+    private func exportSignedAdapter(_ adapter: DPPAdapter) {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export Signed Adapter")
+        panel.nameFieldStringValue = FilePathing.sanitizeFileName(adapter.name) + ".json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.directoryURL = StorageRoot.downloadsDirectory
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                guard let info = await AppSecretsVault.shared.ensureDPPSigningKey() else {
+                    exportError = String(localized: "Could not create the signing key.")
+                    return
+                }
+                _ = info
+                guard await AppSecretsVault.shared.ensureLoadedForUse(),
+                      let key = AppSecretsVault.shared.dppSigningKeySnapshot(),
+                      !key.isEmpty else {
+                    exportError = String(localized: "Could not create the signing key.")
+                    return
+                }
+                do {
+                    _ = try adapters.exportSignedPackage(named: adapter.name, to: url,
+                                                         privateKeyBase64: key)
+                } catch {
+                    exportError = error.localizedDescription
+                }
             }
         }
     }

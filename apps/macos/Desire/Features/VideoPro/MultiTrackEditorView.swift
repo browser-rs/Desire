@@ -33,6 +33,8 @@ struct MultiTrackEditorView: View {
     @State private var showParity = false
     @State private var showBulkRelink = false
     @State private var showChannelExport = false
+    @State private var showExportQueue = false
+    @ObservedObject private var exportQueue = VideoExportQueue.shared
     @State private var showProjectBackups = false
     @State private var showDraftLibrary = false
     /// 代理缓存清理策略 Sheet（v0.9.43 V-15）。
@@ -98,6 +100,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showMulticam) {
             MulticamSheet(store: store)
+        }
+        .sheet(isPresented: $showExportQueue) {
+            VideoExportQueueSheet()
         }
         .sheet(isPresented: $showChannelExport) {
             VideoChannelExportSheet(store: store)
@@ -1429,6 +1434,19 @@ struct MultiTrackEditorView: View {
                         .background(Capsule().fill(appAccent.opacity(0.12)))
                         .accessibilityIdentifier("video.export.rangeChip")
                 }
+                // v0.9.53 V-25：导出队列入口（持久化状态/中断重排/清理）。
+                Button {
+                    showExportQueue = true
+                } label: {
+                    Label(exportQueue.entries.isEmpty
+                          ? String(localized: "Queue")
+                          : String(format: String(localized: "Queue (%lld)"), Int64(exportQueue.entries.count)),
+                          systemImage: "list.bullet.rectangle")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help(String(localized: "Export queue: interrupted/failed exports, requeue and clear finished"))
+                .accessibilityIdentifier("video.exportQueue.open")
             case .running(let progress):
                 ProgressView(value: progress)
                     .frame(maxWidth: 260)

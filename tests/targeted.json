@@ -5240,6 +5240,119 @@
           "timeout": 300
         }
       ]
+    },
+    "bookmark-portable": {
+      "what": "v0.9.53 B-26 书签可移植导出/导入保真：JSON desire-bookmarks/1 含 tags/added/checksum、CSV 5 列、HTML TAGS+ADD_DATE、预览 new/duplicate/conflict/invalid、冲突 merge 并集 tags 保 id/folder、stale/confirm/undo-conflict 零写、mergeImportedTree/mergeImported 保留 tags",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "bookmark-portable"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "memory-json-backup": {
+      "what": "v0.9.53 A-24 记忆 JSON 备份：exportJSON desire-memory/1（pinned/category/scope/source/checksum）、导入预览自动识别 JSON/legacy 对象/数组并归入 A-16 分类/容量/apply/undo、importFacts 双形态、坏 JSON/unknown schema/checksum/stale 零写、inline 桥",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "memory-json-backup"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "dpp-signed-export": {
+      "what": "v0.9.53 F-24 DPP 适配器本地 Ed25519 签名导出：signing-key ensure/rotate（私钥不入响应/磁盘哨兵）、export signed=true 生成标准信封、verify signed-trusted、篡改 invalidSignature、旧 unsigned 导出回归",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "dpp-signed-export"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "task-portable": {
+      "what": "v0.9.53 W-25 定时任务 JSON 往返补全：desire-tasks/2 导出全字段且无秘密（timeZone/trigger deeplink/contextPacks/retryLimit/builtin/jobTemplate/isEnabled/redacted）、空库导入字段恢复、同名 skip、v1 兼容、pack apply 恢复 deeplink 触发并 reload、dag-invalid 零写",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "task-portable"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-export-queue": {
+      "what": "v0.9.53 V-25 VideoPro 导出队列持久化：队列文件 schema、重启 queued/running→interrupted 不自动跑、requeue 成功产出并 verified、clear-finished、损坏/无负载 requeue-unavailable、cancel 路由",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "video-export-queue"
+          ],
+          "timeout": 480,
+          "instance": "self"
+        }
+      ]
+    },
+    "image-batch-presets": {
+      "what": "v0.9.53 I-24 批量修图预设：保存/同名覆盖保 id/list/delete/校验拒绝、v2 预设包含 batch 段导出/verify/preview 冲突/apply/undo、旧 v2 包无 batch 兼容（counts/total 不变）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "image-batch-presets"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "xlsx-print-setup": {
+      "what": "v0.9.53 O-26 XLSX 打印区域/页面设置：Print_Area 单/多区域+引号、Print_Titles 行/列、pageSetup orientation/scale、pageMargins、printOptions；区域裁剪/truncated/多 section 分页；坏区域忽略+warning；非 xlsx/sheet 越界错误码",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "xlsx-print-setup"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-metrics-diff-undo": {
+      "what": "v0.9.53 P-25 运营指标导入 diff/撤销：preview 分类 unchanged/replace/append/invalid + before/after、confirm/stale/nothing-to-apply 零写、apply 更新与一步 undo 恢复、undo-conflict 零写、旧 /promotion/metrics/import apply:true 字段兼容",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0953-e2e.py",
+            "--only",
+            "promotion-metrics-diff-undo"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

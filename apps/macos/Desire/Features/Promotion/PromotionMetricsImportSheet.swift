@@ -2,35 +2,32 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 指标导入（v0.8.3）：平台报表 CSV/TSV → 帖子指标快照。
-/// 仅在无 DPP 适配/无采集端点时兜底；按 URL/标题匹配，同日快照覆盖不堆叠。
+/// 指标导入（v0.8.3；v0.9.53 P-25 旧→新 diff 预览 / 计划确认 / 一步撤销）：
+/// 平台报表 CSV/TSV → 帖子指标快照；预览分类 unchanged/replace/append/invalid，
+/// 确认后应用并记录一层 undo。
 struct PromotionMetricsImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent
     @ObservedObject private var store = PromotionStore.shared
 
-    private struct Match: Identifiable {
-        let id = UUID()
-        let row: PromotionMetricsImport.Row
-        let post: PromotionPost?
-    }
-
     /// 直通路径（v0.8.12 融合 15）：从"已打开的表格标签"导入时由调用方传入，
     /// onAppear 直接加载，跳过文件选择器。
     var initialFileURL: URL? = nil
     @State private var fileName = ""
-    @State private var result: PromotionMetricsImport.ParseResult?
-    @State private var matches: [Match] = []
+    @State private var plan: PromotionMetricsImportPlanCore.Plan?
+    @State private var receipt: PromotionMetricsImportService.ApplyReceipt?
     @State private var message: String?
     @State private var error: String?
+    @State private var undoMessage: String?
+    @State private var isWorking = false
 
     var body: some View {
         DesireSheetScaffold(
             icon: "square.and.arrow.down",
             title: String(localized: "Import Metrics"),
-            subtitle: String(localized: "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows replace only when source and window match, otherwise a new snapshot is appended."),
-            width: 660,
-            height: 560,
+            subtitle: String(localized: "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title. Preview shows old → new values; same-day rows replace only when source and window match, otherwise a new snapshot is appended."),
+            width: 720,
+            height: 600,
             actions: {
                 Button(String(localized: "Choose File…")) { chooseFile() }
                     .buttonStyle(.bordered)
@@ -48,15 +45,18 @@ struct PromotionMetricsImportSheet: View {
                     if let error {
                         DesireSheetNotice(kind: .warning, message: error)
                     }
-                    if let result {
+                    if let plan {
                         DesireSectionCard(padding: 10) {
                             HStack(spacing: 10) {
-                                Text(String(localized: "\(result.rows.count) rows"))
-                                Text(String(localized: "delimiter: \(result.delimiter)"))
-                                Text(String(localized: "\(matchedCount) matched"))
-                                    .foregroundStyle(matchedCount > 0 ? Color.secondary : Color.orange)
-                                if result.skippedRows > 0 {
-                                    Text(String(localized: "\(result.skippedRows) skipped"))
+                                Text(String(localized: "\(plan.parsedRows) rows"))
+                                Text(String(format: String(localized: "%lld matched"), Int64(plan.matched)))
+                                    .foregroundStyle(plan.matched > 0 ? Color.secondary : Color.orange)
+                                if plan.counts.unmatched > 0 {
+                                    Text(String(format: String(localized: "%lld unmatched"), Int64(plan.counts.unmatched)))
+                                        .foregroundStyle(.orange)
+                                }
+                                if plan.skipped > 0 {
+                                    Text(String(format: String(localized: "%lld skipped"), Int64(plan.skipped)))
                                         .foregroundStyle(.orange)
                                 }
                                 Spacer(minLength: 0)
@@ -64,25 +64,57 @@ struct PromotionMetricsImportSheet: View {
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
                         }
-                        if !result.errors.isEmpty {
+                        HStack(spacing: 6) {
+                            countChip(String(localized: "Replace"), value: plan.counts.replace, color: .orange)
+                            countChip(String(localized: "Append"), value: plan.counts.append, color: .green)
+                            countChip(String(localized: "Unchanged"), value: plan.counts.unchanged, color: .gray)
+                            countChip(String(localized: "Invalid"), value: plan.counts.invalid, color: .red)
+                            Spacer(minLength: 0)
+                        }
+                        if !plan.errors.isEmpty {
                             DesireSheetNotice(kind: .warning,
-                                              message: result.errors.joined(separator: "\n"))
+                                              message: plan.errors.prefix(6).joined(separator: "\n"))
                         }
                         DesireSectionCard(padding: 8) {
                             VStack(alignment: .leading, spacing: 4) {
                                 headerRow
-                                ForEach(matches.prefix(30)) { match in
-                                    rowView(match)
+                                ScrollView {
+                                    LazyVStack(alignment: .leading, spacing: 4) {
+                                        ForEach(plan.entries, id: \.rowIndex) { entry in
+                                            entryRow(entry)
+                                        }
+                                    }
                                 }
+                                .frame(maxHeight: 260)
                             }
                         }
-                        if let message {
-                            DesireSheetNotice(kind: .success, message: message)
+                        if plan.truncated {
+                            Text(String(localized: "Only the first 200 changes are listed; all matched rows are applied."))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
                         }
-                    } else {
+                    } else if receipt == nil {
                         Text(String(localized: "No file selected."))
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
+                    }
+                    if let receipt {
+                        DesireSheetNotice(kind: .success, message: receiptText(receipt))
+                        if receipt.undoAvailable {
+                            HStack(spacing: 8) {
+                                Spacer()
+                                Button(String(localized: "Undo Import")) { undo() }
+                                    .controlSize(.small)
+                                    .disabled(isWorking)
+                                    .accessibilityIdentifier("promotion.metrics.undo")
+                            }
+                        }
+                    }
+                    if let undoMessage {
+                        DesireSheetNotice(kind: .success, message: undoMessage)
+                    }
+                    if let message {
+                        DesireSheetNotice(kind: .success, message: message)
                     }
                 }
             },
@@ -92,64 +124,118 @@ struct PromotionMetricsImportSheet: View {
                     Button(String(localized: "Close")) { dismiss() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button(String(localized: "Import Matched")) { importMatched() }
+                    Button(applyButtonTitle) { applyCurrent() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .disabled(matchedCount == 0)
+                        .disabled(plan == nil || isWorking || applicableCount == 0)
+                        .accessibilityIdentifier("promotion.metrics.apply")
                 }
             }
         )
+        .accessibilityIdentifier("promotion.metrics.sheet")
         .onAppear {
-            if let initialFileURL, result == nil {
+            if let initialFileURL, plan == nil, receipt == nil {
                 load(initialFileURL)
             }
         }
     }
 
-    private var matchedCount: Int { matches.filter { $0.post != nil }.count }
+    private var applicableCount: Int {
+        guard let plan else { return 0 }
+        return plan.counts.replace + plan.counts.append
+    }
+
+    private var applyButtonTitle: String {
+        if applicableCount > 0 {
+            return String(format: String(localized: "Import %lld Changes"), Int64(applicableCount))
+        }
+        return String(localized: "Import Changes")
+    }
 
     private var headerRow: some View {
         HStack(spacing: 8) {
-            Text(String(localized: "Match")).frame(width: 160, alignment: .leading)
-            Text(String(localized: "Source")).frame(width: 82, alignment: .leading)
-            Text(String(localized: "Views")).frame(width: 58, alignment: .trailing)
-            Text(String(localized: "Likes")).frame(width: 48, alignment: .trailing)
-            Text(String(localized: "Comments")).frame(width: 60, alignment: .trailing)
-            Text(String(localized: "Date")).frame(width: 76, alignment: .leading)
-            Spacer()
+            Text(String(localized: "Post")).frame(width: 150, alignment: .leading)
+            Text(String(localized: "Before/After")).frame(maxWidth: .infinity, alignment: .leading)
+            Text(String(localized: "Action")).frame(width: 70, alignment: .leading)
+            Spacer(minLength: 0)
         }
         .font(.system(size: 9.5, weight: .medium))
         .foregroundStyle(.tertiary)
     }
 
-    private func rowView(_ match: Match) -> some View {
-        HStack(spacing: 8) {
-            Text(match.post?.title ?? match.row.title ?? match.row.url ?? "—")
-                .font(.system(size: 10.5))
-                .foregroundStyle(match.post == nil ? .orange : .primary)
-                .lineLimit(1)
-                .frame(width: 160, alignment: .leading)
-            Text(MetricProvenanceCore.sourceDisplay(match.row.provenance))
-                .font(.system(size: 9.5, design: .monospaced))
+    private func countChip(_ title: String, value: Int, color: Color) -> some View {
+        VStack(spacing: 1) {
+            Text("\(value)")
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundStyle(value > 0 ? color : .secondary)
+            Text(title)
+                .font(.system(size: 9))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 82, alignment: .leading)
-            Text(match.row.views.map { String($0) } ?? "—")
-                .frame(width: 58, alignment: .trailing)
-            Text(match.row.likes.map { String($0) } ?? "—")
-                .frame(width: 48, alignment: .trailing)
-            Text(match.row.comments.map { String($0) } ?? "—")
-                .frame(width: 60, alignment: .trailing)
-            Text(match.row.date.map(Self.shortDate) ?? "—")
-                .frame(width: 76, alignment: .leading)
-            if match.post == nil {
-                Text(String(localized: "unmatched"))
-                    .font(.system(size: 9))
-                    .foregroundStyle(.orange)
-            }
-            Spacer()
         }
-        .font(.system(size: 10, design: .monospaced))
+        .frame(minWidth: 64)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
+    }
+
+    private func entryRow(_ entry: PromotionMetricsImportPlanCore.Entry) -> some View {
+        HStack(spacing: 8) {
+            Text(entry.postTitle.isEmpty ? String(localized: "Untitled") : entry.postTitle)
+                .font(.system(size: 10.5, weight: .medium))
+                .lineLimit(1)
+                .frame(width: 150, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(snapshotSummary(entry.before)) → \(snapshotSummary(entry.after))")
+                    .font(.system(size: 10, design: .monospaced))
+                    .lineLimit(1)
+                if !entry.notes.isEmpty {
+                    Text(entry.notes.joined(separator: " · "))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(actionLabel(entry.action))
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(actionColor(entry.action))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(actionColor(entry.action).opacity(0.12)))
+                .frame(width: 70, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("promotion.metrics.row")
+    }
+
+    private func snapshotSummary(_ snapshot: PromotionMetricsImportPlanCore.Snapshot?) -> String {
+        guard let snapshot else { return "—" }
+        func v(_ value: Int?) -> String { value.map(String.init) ?? "–" }
+        return "\(v(snapshot.views))/\(v(snapshot.likes))/\(v(snapshot.comments))"
+    }
+
+    private func actionLabel(_ action: PromotionMetricsImportPlanCore.Action) -> String {
+        switch action {
+        case .replace: return String(localized: "Replace")
+        case .append: return String(localized: "Append")
+        case .unchanged: return String(localized: "Unchanged")
+        case .invalid: return String(localized: "Invalid")
+        }
+    }
+
+    private func actionColor(_ action: PromotionMetricsImportPlanCore.Action) -> Color {
+        switch action {
+        case .replace: return .orange
+        case .append: return .green
+        case .unchanged: return .secondary
+        case .invalid: return .red
+        }
+    }
+
+    private func receiptText(_ receipt: PromotionMetricsImportService.ApplyReceipt) -> String {
+        String(format: String(localized: "Replaced %lld · appended %lld · unchanged %lld · skipped %lld"),
+               Int64(receipt.replaced), Int64(receipt.appended),
+               Int64(receipt.unchanged), Int64(receipt.skipped + receipt.unmatched))
     }
 
     private func chooseFile() {
@@ -168,8 +254,9 @@ struct PromotionMetricsImportSheet: View {
     private func load(_ url: URL) {
         error = nil
         message = nil
-        result = nil
-        matches = []
+        undoMessage = nil
+        plan = nil
+        receipt = nil
         let data = (try? Data(contentsOf: url)) ?? Data()
         let text = String(data: data, encoding: .utf8)
             ?? String(data: data, encoding: .utf16)
@@ -179,43 +266,50 @@ struct PromotionMetricsImportSheet: View {
             return
         }
         fileName = url.lastPathComponent
-        let parsed = PromotionMetricsImport.parse(text: text)
-        result = parsed
-        matches = parsed.rows.map {
-            Match(row: $0, post: PromotionMetricsImport.match(row: $0, posts: store.posts))
-        }
-        if !parsed.errors.isEmpty {
-            error = parsed.errors.joined(separator: "\n")
+        isWorking = true
+        let result = PromotionMetricsImportService.shared.preview(text: text)
+        isWorking = false
+        switch result {
+        case .failure(let failure):
+            error = failure.message
+        case .success(let loaded):
+            plan = loaded
+            if !loaded.errors.isEmpty {
+                error = loaded.errors.prefix(6).joined(separator: "\n")
+            }
         }
     }
 
-    private func importMatched() {
-        var imported = 0
-        var skipped = result?.skippedRows ?? 0
-        for match in matches {
-            guard let post = match.post else {
-                skipped += 1
-                continue
-            }
-            if store.recordImportedMetrics(
-                postID: post.id,
-                views: match.row.views,
-                likes: match.row.likes,
-                comments: match.row.comments,
-                at: match.row.date ?? Date(),
-                provenance: match.row.provenance) == nil {
-                skipped += 1
-            } else {
-                imported += 1
-            }
+    private func applyCurrent() {
+        guard let plan else { return }
+        error = nil
+        message = nil
+        undoMessage = nil
+        isWorking = true
+        let result = PromotionMetricsImportService.shared.apply(
+            planID: plan.planID, planHash: plan.planHash, confirm: true)
+        isWorking = false
+        switch result {
+        case .failure(let failure):
+            error = failure.message
+        case .success(let applied):
+            receipt = applied
+            self.plan = nil
         }
-        // 重新匹配一次（导入只改指标，不影响匹配；保持列表稳定）。
-        message = String(localized: "Imported \(imported) rows; skipped \(skipped). Same-day snapshots were replaced only when source and window matched.")
     }
 
-    nonisolated private static func shortDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MM-dd"
-        return formatter.string(from: date)
+    private func undo() {
+        error = nil
+        isWorking = true
+        let result = PromotionMetricsImportService.shared.undo(confirm: true)
+        isWorking = false
+        switch result {
+        case .failure(let failure):
+            error = failure.message
+        case .success(let undone):
+            receipt = nil
+            undoMessage = String(format: String(localized: "Restored %lld post(s) to their previous metrics."),
+                                 Int64(undone.restoredPosts))
+        }
     }
 }

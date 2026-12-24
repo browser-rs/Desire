@@ -36,6 +36,8 @@ struct BookmarkPanel: View {
     @State private var showBatchTags = false
     /// 库内重复扫描/合并（v0.9.5）。
     @State private var showDedupe = false
+    /// 可移植导入预览（v0.9.53 B-26）。
+    @State private var showPortableImport = false
 
     /// 可选的目标文件夹（缩进层级；根单独一项）。
     private var folderChoices: [(Bookmark, Int)] {
@@ -134,6 +136,9 @@ struct BookmarkPanel: View {
                                 Label(source.displayName, systemImage: source.icon)
                             }
                         }
+                        Divider()
+                        Button(String(localized: "Portable…")) { showPortableImport = true }
+                            .accessibilityIdentifier("bookmark.import.portable")
                     }
                     Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
                     HoverIcon(systemName: "folder.badge.plus",
@@ -243,6 +248,9 @@ struct BookmarkPanel: View {
         }
         .sheet(isPresented: $showDedupe) {
             BookmarkDedupeSheet(store: store)
+        }
+        .sheet(isPresented: $showPortableImport) {
+            BookmarkPortableImportSheet()
         }
         .sheet(isPresented: $showBatchTags) {
             BookmarkBatchTagsSheet(store: store, ids: selectedIDs)

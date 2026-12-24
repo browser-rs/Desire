@@ -39,6 +39,8 @@ final class MemoryImportPreviewService {
 
     /// 内存计划表（FIFO 淘汰 + 过期清理；不落盘）。
     private(set) var plans: [MemoryImportPlanCore.Plan] = []
+    /// v0.9.53 A-24：每个 plan 的来源格式（json-v1|legacy-object|legacy-array|markdown）与画像只读摘要。
+    private var planMeta: [UUID: (format: String, profile: MemoryPortableCore.Profile?)] = [:]
 
     private init() {
         self.store = AgentMemoryStore.shared
@@ -51,10 +53,22 @@ final class MemoryImportPreviewService {
 
     func discardPlan(_ planID: UUID) {
         plans.removeAll { $0.planID == planID }
+        planMeta.removeValue(forKey: planID)
     }
 
     func clearPlans() {
         plans.removeAll()
+        planMeta.removeAll()
+    }
+
+    /// 预览来源格式（`json-v1`/`legacy-object`/`legacy-array`/`markdown`）；未知 plan 返回 nil。
+    func sourceFormat(for planID: UUID) -> String? {
+        planMeta[planID]?.format
+    }
+
+    /// 预览中的只读画像摘要（仅 JSON 备份携带；不导入）。
+    func profileSummary(for planID: UUID) -> MemoryPortableCore.Profile? {
+        planMeta[planID]?.profile
     }
 
     /// 测试/夹具注入时钟（仅内部使用；生产走 `shared`）。
@@ -63,16 +77,63 @@ final class MemoryImportPreviewService {
         self.nowProvider = nowProvider
     }
 
-    private func prunePlans(now: Date) {
-        plans.removeAll { MemoryImportPlanCore.isExpired($0, now: now) }
-    }
-
-    private func insertPlan(_ plan: MemoryImportPlanCore.Plan, now: Date) {
+    private func insertPlan(_ plan: MemoryImportPlanCore.Plan, now: Date,
+                            format: String = "markdown",
+                            profile: MemoryPortableCore.Profile? = nil) {
         prunePlans(now: now)
         while plans.count >= MemoryImportPlanCore.maxPlans {
-            plans.removeFirst()
+            let removed = plans.removeFirst()
+            planMeta.removeValue(forKey: removed.planID)
         }
         plans.append(plan)
+        planMeta[plan.planID] = (format, profile)
+    }
+
+    private func prunePlans(now: Date) {
+        let expired = plans.filter { MemoryImportPlanCore.isExpired($0, now: now) }
+        plans.removeAll { MemoryImportPlanCore.isExpired($0, now: now) }
+        for plan in expired { planMeta.removeValue(forKey: plan.planID) }
+    }
+
+    private static func looksLikeJSON(_ text: String) -> Bool {
+        guard let first = text.unicodeScalars.first(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }) else {
+            return false
+        }
+        return first == "{" || first == "["
+    }
+
+    private static func mapPortableFailure(_ failure: MemoryPortableCore.Failure) -> MemoryImportPlanCore.Failure {
+        switch failure {
+        case .invalidJSON: return .invalidJSON
+        case .unsupportedSchema: return .unsupportedSchema
+        case .invalidPack: return .invalidPack
+        case .tooLarge: return .tooLarge
+        case .emptyFacts: return .emptyFacts
+        case .writeFailed: return .writeFailed
+        }
+    }
+
+    private struct PreparedPreview {
+        var parsed: [MemoryImport.ParsedFact]
+        var format: String
+        var profile: MemoryPortableCore.Profile?
+        var sourceName: String?
+        var sourceBytes: Int
+    }
+
+    private func prepareJSON(_ data: Data, sourceName: String?) -> Result<PreparedPreview, MemoryImportPlanCore.Failure> {
+        switch MemoryPortableCore.parse(data: data) {
+        case .failure(let failure):
+            return .failure(Self.mapPortableFailure(failure))
+        case .success(let parsed):
+            guard !parsed.facts.isEmpty else { return .failure(.emptyFacts) }
+            guard parsed.facts.count <= MemoryImportPlanCore.maxParsedFacts else {
+                return .failure(.tooLarge)
+            }
+            return .success(PreparedPreview(parsed: parsed.facts, format: parsed.format.rawValue,
+                                            profile: parsed.profile, sourceName: sourceName,
+                                            sourceBytes: data.count))
+        }
     }
 
     // MARK: - Preview (read-only)
@@ -81,25 +142,47 @@ final class MemoryImportPreviewService {
                  path: String?,
                  profileID: UUID?) -> Result<MemoryImportPlanCore.Plan,
                                               MemoryImportPlanCore.Failure> {
-        guard (markdown == nil) != (path == nil) else { return .failure(.invalidInput) }
+        preview(markdown: markdown, path: path, json: nil, profileID: profileID)
+    }
 
-        let parsed: [MemoryImport.ParsedFact]
-        let sourceName: String?
-        let sourceBytes: Int
+    /// v0.9.53 A-24：`markdown`/`path`/`json` 三选一；`path` 自动识别 `.json` 或首字符 `{`/`[`
+    /// 走 JSON 备份解析（`desire-memory/1` 或 legacy 对象/数组），其余走 Markdown。
+    func preview(markdown: String?,
+                 path: String?,
+                 json: String?,
+                 profileID: UUID?) -> Result<MemoryImportPlanCore.Plan,
+                                              MemoryImportPlanCore.Failure> {
+        let provided = [markdown != nil, path != nil, json != nil].filter { $0 }.count
+        guard provided == 1 else { return .failure(.invalidInput) }
 
-        if let markdown {
+        let prepared: PreparedPreview
+        if let json {
+            guard let data = json.data(using: .utf8) else { return .failure(.invalidInput) }
+            guard data.count <= MemoryImportPlanCore.maxMarkdownBytes else { return .failure(.tooLarge) }
+            switch prepareJSON(data, sourceName: nil) {
+            case .failure(let error): return .failure(error)
+            case .success(let value): prepared = value
+            }
+        } else if let markdown {
             let bytes = markdown.utf8.count
             guard bytes <= MemoryImportPlanCore.maxMarkdownBytes else {
                 return .failure(.tooLarge)
             }
-            let facts = MemoryImport.parse(markdown)
-            guard !facts.isEmpty else { return .failure(.emptyFacts) }
-            guard facts.count <= MemoryImportPlanCore.maxParsedFacts else {
-                return .failure(.tooLarge)
+            if Self.looksLikeJSON(markdown) {
+                guard let data = markdown.data(using: .utf8) else { return .failure(.invalidInput) }
+                switch prepareJSON(data, sourceName: nil) {
+                case .failure(let error): return .failure(error)
+                case .success(let value): prepared = value
+                }
+            } else {
+                let facts = MemoryImport.parse(markdown)
+                guard !facts.isEmpty else { return .failure(.emptyFacts) }
+                guard facts.count <= MemoryImportPlanCore.maxParsedFacts else {
+                    return .failure(.tooLarge)
+                }
+                prepared = PreparedPreview(parsed: facts, format: "markdown", profile: nil,
+                                           sourceName: nil, sourceBytes: bytes)
             }
-            parsed = facts
-            sourceName = nil
-            sourceBytes = bytes
         } else if let path {
             let raw = path.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !raw.isEmpty, !raw.contains("\0") else { return .failure(.invalidInput) }
@@ -128,14 +211,21 @@ final class MemoryImportPreviewService {
             guard let text = String(data: data, encoding: .utf8) else {
                 return .failure(.invalidInput)
             }
-            let facts = MemoryImport.parse(text)
-            guard !facts.isEmpty else { return .failure(.emptyFacts) }
-            guard facts.count <= MemoryImportPlanCore.maxParsedFacts else {
-                return .failure(.tooLarge)
+            let isJSON = url.pathExtension.lowercased() == "json" || Self.looksLikeJSON(text)
+            if isJSON {
+                switch prepareJSON(data, sourceName: url.lastPathComponent) {
+                case .failure(let error): return .failure(error)
+                case .success(let value): prepared = value
+                }
+            } else {
+                let facts = MemoryImport.parse(text)
+                guard !facts.isEmpty else { return .failure(.emptyFacts) }
+                guard facts.count <= MemoryImportPlanCore.maxParsedFacts else {
+                    return .failure(.tooLarge)
+                }
+                prepared = PreparedPreview(parsed: facts, format: "markdown", profile: nil,
+                                           sourceName: url.lastPathComponent, sourceBytes: data.count)
             }
-            parsed = facts
-            sourceName = url.lastPathComponent
-            sourceBytes = data.count
         } else {
             return .failure(.invalidInput)
         }
@@ -144,9 +234,9 @@ final class MemoryImportPreviewService {
         let context = store.pendingImportContext(profileID: profileID)
         let plan = MemoryImportPlanCore.makePlan(
             now: now, profileID: profileID,
-            existingFacts: context.existing, candidates: parsed,
-            sourceName: sourceName, sourceBytes: sourceBytes)
-        insertPlan(plan, now: now)
+            existingFacts: context.existing, candidates: prepared.parsed,
+            sourceName: prepared.sourceName, sourceBytes: prepared.sourceBytes)
+        insertPlan(plan, now: now, format: prepared.format, profile: prepared.profile)
         return .success(plan)
     }
 

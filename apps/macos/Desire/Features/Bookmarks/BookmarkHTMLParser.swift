@@ -9,7 +9,33 @@ import Foundation
 /// 最终 `root` 为空：**任何带文件夹的导出文件（也就是全部真实导出）解析
 /// 结果都是 0 条**（2026-10-17 导入去重探针暴露；此前导入只有 NSOpenPanel
 /// 手工路径，没有自动化覆盖）。
-enum BookmarkHTMLParser {
+nonisolated enum BookmarkHTMLParser {
+
+    /// 扁平化导出条目（v0.9.53 B-26）：书签可移植 Core 复用本解析器，
+    /// 保留文件夹路径 / 标签 / ADD_DATE。
+    nonisolated struct FlatEntry: Equatable, Sendable {
+        var title: String
+        var url: String
+        var folder: [String]
+        var tags: [String]
+        var added: Date?
+    }
+
+    nonisolated static func flatEntries(_ html: String) -> [FlatEntry] {
+        var out: [FlatEntry] = []
+        func walk(_ nodes: [Bookmark], path: [String]) {
+            for node in nodes {
+                if let url = node.url {
+                    out.append(FlatEntry(title: node.title, url: url, folder: path,
+                                         tags: node.tags ?? [], added: node.updatedAt))
+                } else {
+                    walk(node.children, path: path + [node.title])
+                }
+            }
+        }
+        walk(parse(html), path: [])
+        return out
+    }
 
     static func parse(_ html: String) -> [Bookmark] {
         var stack: [Bookmark] = []
@@ -62,10 +88,17 @@ enum BookmarkHTMLParser {
                             .components(separatedBy: .whitespaces).filter { !$0.isEmpty }.joined(separator: " ")
                         : ""
                     searchRange = closeTag.upperBound..<html.endIndex
-                    // 属性区 = 整个 <A …> 开标签（TAGS 可能在 HREF 前）；
+                    // 属性区 = 整个 <A …> 开标签（TAGS/ADD_DATE 可能在 HREF 前）；
                     // rest/tagStart 同源于 html，索引可跨切片比较。
-                    addToCurrent(Bookmark.leaf(title: title.isEmpty ? url : title, url: url,
-                                               tags: Self.parseTAGS(in: rest, before: tagStart)))
+                    var leaf = Bookmark.leaf(title: title.isEmpty ? url : title, url: url,
+                                             tags: Self.parseTAGS(in: rest, before: tagStart))
+                    // ADD_DATE（v0.9.53 B-26）：unix 秒（Safari/Chrome/Firefox 导出）。
+                    // LAST_MODIFIED 仅在 ADD_DATE 缺失时回退。
+                    if let added = Self.parseUnixDate("ADD_DATE", in: rest, before: tagStart)
+                        ?? Self.parseUnixDate("LAST_MODIFIED", in: rest, before: tagStart) {
+                        leaf.updatedAt = added
+                    }
+                    addToCurrent(leaf)
 
                 } else if rest.hasPrefix("<H3") || rest.hasPrefix("<H3\t") || rest.hasPrefix("<H3\n") {
                     guard let closeTag = rest.range(of: "</H3>", options: [.caseInsensitive]) else { continue }
@@ -108,6 +141,21 @@ enum BookmarkHTMLParser {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         return tags.isEmpty ? nil : tags
+    }
+
+    /// ADD_DATE / LAST_MODIFIED 属性解析（v0.9.53 B-26）：unix 秒（可为小数，
+    /// 截断到整秒）；非法/缺失/明显非秒级时间戳返回 nil。
+    private static func parseUnixDate(_ name: String, in slice: Substring,
+                                      before close: String.Index) -> Date? {
+        guard close > slice.startIndex else { return nil }
+        let attrs = slice[..<close]
+        guard let start = attrs.range(of: "\(name)=\"", options: [.caseInsensitive]) else { return nil }
+        let valueStart = start.upperBound
+        guard let valueEnd = attrs[valueStart...].firstIndex(of: "\"") else { return nil }
+        let raw = attrs[valueStart..<valueEnd].trimmingCharacters(in: .whitespaces)
+        guard let seconds = TimeInterval(raw), seconds.isFinite,
+              seconds > 0, seconds < 32_503_680_000 else { return nil }
+        return Date(timeIntervalSince1970: seconds.rounded(.down))
     }
 
 }

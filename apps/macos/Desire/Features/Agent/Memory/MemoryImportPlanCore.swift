@@ -53,6 +53,10 @@ nonisolated enum MemoryImportPlanCore {
         case undoUnavailable = "undo-unavailable"
         case undoConflict = "undo-conflict"
         case writeFailed = "write-failed"
+        // v0.9.53 A-24：JSON 备份预览失败码
+        case invalidJSON = "invalid-json"
+        case unsupportedSchema = "unsupported-schema"
+        case invalidPack = "invalid-pack"
     }
 
     // MARK: - Classification

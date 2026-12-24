@@ -509,10 +509,28 @@ struct AgentTasksView: View {
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url,
               let text = try? String(contentsOf: url, encoding: .utf8) else { return }
-        let (added, skipped) = store.importJSON(text)
-        importNote = added > 0
-            ? String(localized: "Imported \(added) task(s)\(skipped.isEmpty ? "" : ", skipped \(skipped.count) name conflict(s)")")
-            : String(localized: "Nothing imported\(skipped.isEmpty ? "" : " — \(skipped.count) name conflict(s)")")
+        // v0.9.53 W-25：desire-tasks/2（含时区/触发/Context Pack/重试/内置/模板）与 legacy v1。
+        switch store.importPortable(text) {
+        case .failure(let failure):
+            importNote = failure.message
+        case .success(let receipt):
+            let skipped = receipt.skipped
+            let conflicts = skipped.filter { $0.reason == "name-conflict" }.count
+            let warnings = receipt.warnings.count
+            var note: String
+            if receipt.added > 0 {
+                note = String(localized: "Imported \(receipt.added) task(s)\(conflicts == 0 ? "" : ", skipped \(conflicts) name conflict(s)")")
+            } else {
+                note = String(localized: "Nothing imported\(conflicts == 0 ? "" : " — \(conflicts) name conflict(s)")")
+            }
+            if skipped.count > conflicts {
+                note += " · " + String(format: String(localized: "%lld row(s) skipped"), Int64(skipped.count))
+            }
+            if warnings > 0 {
+                note += " · " + String(format: String(localized: "%lld warning(s)"), Int64(warnings))
+            }
+            importNote = note
+        }
     }
 
     private var header: some View {

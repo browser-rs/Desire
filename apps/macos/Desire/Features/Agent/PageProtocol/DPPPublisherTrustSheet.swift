@@ -11,6 +11,10 @@ struct DPPPublisherTrustSheet: View {
     @State private var label = ""
     @State private var errorText: String?
     @State private var notice: String?
+    // v0.9.53 F-24：本机 DPP 签名密钥（公钥/指纹只读展示；私钥永不显示）。
+    @State private var mySigningFingerprint: String?
+    @State private var mySigningPublicKey: String?
+    @State private var signingBusy = false
 
     private var keyRows: [(String, DPPAdapterTrustStore.KeyRecord)] {
         trustStore.keys.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 }
@@ -46,6 +50,7 @@ struct DPPPublisherTrustSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let notice { DesireSheetNotice(kind: .success, message: notice) }
                     if let errorText { DesireSheetNotice(kind: .error, message: errorText) }
+                    mySigningKeyCard
                     DesireSectionCard {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(String(localized: "Trusted Publisher Keys"))
@@ -187,6 +192,132 @@ struct DPPPublisherTrustSheet: View {
             footer: { HStack { Spacer() } }
         )
         .accessibilityIdentifier("dpp.trust.sheet")
+        .onAppear { loadMySigningKey() }
+    }
+
+    // MARK: - My Signing Key (v0.9.53 F-24)
+
+    private var mySigningKeyCard: some View {
+        DesireSectionCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "My Signing Key"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                if let fp = mySigningFingerprint {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fp)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("dpp.mySigning.fingerprint")
+                            if let pub = mySigningPublicKey {
+                                Text(pub)
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        Spacer()
+                        Button(String(localized: "Copy Fingerprint")) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(fp, forType: .string)
+                            notice = String(localized: "Copied signing key fingerprint.")
+                            errorText = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("dpp.mySigning.copyFingerprint")
+                        if let pub = mySigningPublicKey {
+                            Button(String(localized: "Copy Public Key")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(pub, forType: .string)
+                                notice = String(localized: "Copied signing public key.")
+                                errorText = nil
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("dpp.mySigning.copyPublicKey")
+                        }
+                        Button(String(localized: "Rotate Key…")) { confirmRotateSigningKey() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(signingBusy)
+                            .accessibilityIdentifier("dpp.mySigning.rotate")
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        Text(String(localized: "No signing key on this Mac yet."))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                        Spacer()
+                        Button(String(localized: "Create Key")) { createSigningKey() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(signingBusy)
+                            .accessibilityIdentifier("dpp.mySigning.create")
+                    }
+                }
+                Text(String(localized: "Stored in this Mac's secure vault; the private key is never shown, exported, synced or backed up. New fingerprints are trusted locally as “This Mac”."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func loadMySigningKey() {
+        Task { @MainActor in
+            if let info = await AppSecretsVault.shared.dppSigningPublicKeyInfo() {
+                mySigningFingerprint = info.fingerprint
+                mySigningPublicKey = info.publicKeyBase64
+            } else {
+                mySigningFingerprint = nil
+                mySigningPublicKey = nil
+            }
+        }
+    }
+
+    private func createSigningKey() {
+        signingBusy = true
+        Task { @MainActor in
+            defer { signingBusy = false }
+            guard let info = await AppSecretsVault.shared.ensureDPPSigningKey() else {
+                errorText = String(localized: "Could not create the signing key.")
+                notice = nil
+                return
+            }
+            mySigningFingerprint = info.fingerprint
+            mySigningPublicKey = info.publicKeyBase64
+            errorText = nil
+            notice = String(localized: "Created this Mac's signing key.")
+        }
+    }
+
+    private func confirmRotateSigningKey() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rotate this Mac's signing key?")
+        alert.informativeText = String(localized: "A new fingerprint is created and trusted locally. The old fingerprint stays trusted until you revoke it; packages signed with the old key keep verifying while it is trusted.")
+        alert.addButton(withTitle: String(localized: "Rotate"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        signingBusy = true
+        Task { @MainActor in
+            defer { signingBusy = false }
+            guard let result = await AppSecretsVault.shared.rotateDPPSigningKey() else {
+                errorText = String(localized: "Could not rotate the signing key.")
+                notice = nil
+                return
+            }
+            mySigningFingerprint = result.info.fingerprint
+            mySigningPublicKey = result.info.publicKeyBase64
+            errorText = nil
+            notice = String(localized: "Rotated this Mac's signing key. The new fingerprint is trusted locally.")
+        }
     }
 
     private func trustFingerprint() {

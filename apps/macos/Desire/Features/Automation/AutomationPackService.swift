@@ -106,6 +106,18 @@ enum AutomationPackService {
                     }
                     let chain = entry.chainTo.map(rewrite)
                     let deps = entry.dependsOn?.map(rewrite)
+                    // v0.9.53 W-25：恢复 deeplink 触发（W-19 导出保留但 apply 曾丢弃）。
+                    var trigger: AgentScheduler.ScheduledTask.TaskTrigger? = nil
+                    if let raw = entry.trigger, raw.kind == "deeplink",
+                       !raw.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        trigger = AgentScheduler.ScheduledTask.TaskTrigger(
+                            kind: .deeplink, value: raw.value,
+                            debounceSeconds: raw.debounceSeconds,
+                            minIntervalSeconds: raw.minIntervalSeconds,
+                            keywords: raw.keywords, keywordMode: raw.keywordMode,
+                            requireTimestamp: raw.requireTimestamp,
+                            excludeKeywords: raw.excludeKeywords)
+                    }
                     let task = AgentScheduler.ScheduledTask(
                         id: UUID(), name: item.finalName, prompt: entry.prompt,
                         builtin: entry.builtin, recurrence: entry.recurrence,
@@ -113,6 +125,7 @@ enum AutomationPackService {
                         chainTo: chain, deferInQuietHours: entry.deferInQuietHours,
                         jobTemplate: entry.jobTemplate, retryLimit: entry.retryLimit,
                         dailyTokenBudget: entry.dailyTokenBudget,
+                        trigger: trigger,
                         timeZone: entry.timeZone, dependsOn: deps)
                     createdTasks.append(task)
                     createdTaskNames.append(item.finalName)
@@ -120,6 +133,9 @@ enum AutomationPackService {
                 let oldTasks = AgentScheduler.shared.tasks
                 if !createdTasks.isEmpty {
                     AgentScheduler.shared.restoreTasks(oldTasks + createdTasks)
+                    if createdTasks.contains(where: { $0.trigger != nil }) {
+                        TaskTriggerCenter.shared.reload()
+                    }
                 }
                 let workflowMap = Dictionary(plan.workflows.map { ($0.originalName.lowercased(), $0) },
                                              uniquingKeysWith: { first, _ in first })

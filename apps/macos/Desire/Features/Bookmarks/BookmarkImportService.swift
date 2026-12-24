@@ -61,27 +61,24 @@ struct BookmarkImportService {
         panel.title = String(localized: json ? "Select History JSON File" : "Select Bookmarks CSV File")
         panel.allowedContentTypes = [json ? .json : .commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        let rows: [(title: String, url: String, folder: String)]
+        return parseLightFormat(url: url, json: json)
+    }
+
+    /// v0.9.53 B-26：轻量 JSON/CSV 解析升级——保留 tags 与 added（旧 4 列/旧对象兼容）。
+    static func parseLightFormat(url: URL, json: Bool) -> [Bookmark]? {
+        let entries: [BookmarkPortableCore.Entry]
         if json {
             guard let data = try? Data(contentsOf: url),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let list = obj["bookmarks"] as? [[String: Any]] else { return nil }
-            rows = list.compactMap { row in
-                guard let link = row["url"] as? String else { return nil }
-                return (row["title"] as? String ?? "", link, row["folder"] as? String ?? "")
-            }
+                  case .success(let parsed) = BookmarkPortableCore.parseJSON(data) else { return nil }
+            entries = parsed
         } else {
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-            let table = SpreadsheetReader.parseDelimited(text, delimiter: ",")
-            guard let header = table.first, header.count >= 4 else { return nil }
-            rows = table.dropFirst().compactMap { row in
-                guard row.count >= 4, !row[1].isEmpty else { return nil }
-                return (row[0], row[1], row[2])
-            }
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  case .success(let parsed) = BookmarkPortableCore.parseCSV(text) else { return nil }
+            entries = parsed
         }
-        // folder 路径（"A/B"）重建嵌套目录。
-        func folderNode(_ path: [String]) -> Bookmark {
-            Bookmark(id: UUID(), title: path.last ?? "", url: nil, children: [])
+        // folder 路径重建嵌套目录。
+        func folderNode(_ title: String) -> Bookmark {
+            Bookmark(id: UUID(), title: title, url: nil, children: [])
         }
         var rootChildren: [Bookmark] = []
         func descend(_ container: inout [Bookmark], path: [String], item: Bookmark) {
@@ -93,15 +90,16 @@ struct BookmarkImportService {
             if let index = container.firstIndex(where: { $0.isFolder && $0.title == head }) {
                 descend(&container[index].children, path: Array(path.dropFirst()), item: item)
             } else {
-                var node = folderNode([head])
+                var node = folderNode(head)
                 descend(&node.children, path: Array(path.dropFirst()), item: item)
                 container.append(node)
             }
         }
-        for row in rows {
-            let segments = row.folder.split(separator: "/").map(String.init)
-            let leaf = Bookmark(id: UUID(), title: row.title, url: row.url, children: [])
-            descend(&rootChildren, path: segments, item: leaf)
+        for entry in entries {
+            var leaf = Bookmark.leaf(title: entry.title, url: entry.url,
+                                     tags: entry.tags.isEmpty ? nil : entry.tags)
+            leaf.updatedAt = entry.added
+            descend(&rootChildren, path: entry.folder, item: leaf)
         }
         guard !rootChildren.isEmpty else { return nil }
         return rootChildren

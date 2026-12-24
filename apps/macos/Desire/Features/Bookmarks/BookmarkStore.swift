@@ -437,6 +437,13 @@ class BookmarkStore: ObservableObject {
         save()
     }
 
+    /// 可移植导入/撤销应用整树替换（v0.9.53 B-26）：调用方已构造并校验新树。
+    func replaceForPortableApply(_ tree: [Bookmark]) {
+        bookmarks = tree
+        rebuildURLIndex()
+        save()
+    }
+
     /// 浏览器导入（v0.8.0）：保留来源的文件夹结构，按 URL 去重后整棵挂到
     /// 一个来源根目录下（非破坏式）。返回 (导入叶子数, 跳过重复数)。
     @discardableResult
@@ -447,8 +454,12 @@ class BookmarkStore: ObservableObject {
         let now = Date()
         func stamp(_ nodes: [Bookmark]) -> [Bookmark] {
             nodes.map { node in
-                Bookmark(id: UUID(), title: node.title, url: node.url,
-                         children: stamp(node.children), updatedAt: now)
+                // v0.9.53 B-26：保留来源 tags / 时间戳（此前重新构造丢 tags）。
+                var out = Bookmark(id: UUID(), title: node.title, url: node.url,
+                                   children: stamp(node.children),
+                                   updatedAt: node.updatedAt ?? now)
+                out.tags = node.tags
+                return out
             }
         }
         let root = Bookmark(id: UUID(), title: rootTitle, url: nil,
@@ -473,9 +484,12 @@ class BookmarkStore: ObservableObject {
         let now = Date()
         let folder = Bookmark(
             id: UUID(), title: folderTitle, url: nil,
-            children: leaves.map {
-                Bookmark(id: UUID(), title: $0.title, url: $0.url,
-                         children: [], updatedAt: now)
+            children: leaves.map { leaf in
+                // v0.9.53 B-26：备份合并同样保留 tags 与来源时间戳。
+                var out = Bookmark(id: UUID(), title: leaf.title, url: leaf.url,
+                                   children: [], updatedAt: leaf.updatedAt ?? now)
+                out.tags = leaf.tags
+                return out
             },
             updatedAt: now)
         bookmarks.append(folder)
@@ -545,84 +559,43 @@ class BookmarkStore: ObservableObject {
 
     // MARK: - Import / Export
 
-    /// 轻量导出（v0.8.16 基础件 7）：JSON（全字段）/ CSV（title,url,folder,added）。
+    /// 轻量导出（v0.8.16 基础件 7；v0.9.53 B-26 改走可移植服务）：
+    /// JSON（`desire-bookmarks/1` 含 tags/added）、CSV（5 列）、HTML（TAGS + ADD_DATE）。
     func exportJSON() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "bookmarks.json"
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        var rows: [[String: Any]] = []
-        func walk(_ nodes: [Bookmark], folder: String) {
-            for b in nodes {
-                if b.isLeaf, let link = b.url {
-                    rows.append(["title": b.title, "url": link,
-                                 "folder": folder, "added": b.updatedAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""])
-                }
-                walk(b.children, folder: folder.isEmpty ? b.title : folder + "/" + b.title)
-            }
-        }
-        walk(bookmarks, folder: "")
-        guard let data = try? JSONSerialization.data(withJSONObject: ["bookmarks": rows], options: [.prettyPrinted, .sortedKeys]) else { return }
-        try? data.write(to: url)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        exportViaPortable(type: .json, defaultName: "bookmarks.json")
     }
 
     func exportCSV() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "bookmarks.csv"
-        panel.allowedContentTypes = [.commaSeparatedText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        var lines = ["title,url,folder,added"]
-        func walk(_ nodes: [Bookmark], folder: String) {
-            for b in nodes {
-                if b.isLeaf, let link = b.url {
-                    lines.append([
-                        SpreadsheetBuffer.csvLine([b.title]),
-                        SpreadsheetBuffer.csvLine([link]),
-                        SpreadsheetBuffer.csvLine([folder]),
-                        SpreadsheetBuffer.csvLine([b.updatedAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""]),
-                    ].joined(separator: ","))
-                }
-                walk(b.children, folder: folder.isEmpty ? b.title : folder + "/" + b.title)
-            }
-        }
-        walk(bookmarks, folder: "")
-        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        exportViaPortable(type: .csv, defaultName: "bookmarks.csv")
     }
 
     func exportToHTML() {
+        exportViaPortable(type: .html, defaultName: "bookmarks.html")
+    }
+
+    private func exportViaPortable(type: BookmarkPortableCore.Format, defaultName: String) {
         let panel = NSSavePanel()
         panel.title = String(localized: "Export Bookmarks")
-        panel.nameFieldStringValue = "bookmarks.html"
-        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = defaultName
+        switch type {
+        case .json: panel.allowedContentTypes = [.json]
+        case .csv: panel.allowedContentTypes = [.commaSeparatedText]
+        case .html: panel.allowedContentTypes = [.html]
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let html = generateBookmarksHTML(bookmarks)
-        try? html.write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    private func generateBookmarksHTML(_ items: [Bookmark], indent: Int = 0) -> String {
-        let ind = String(repeating: "    ", count: indent)
-        var html = "\(ind)<DL><p>\n"
-        for item in items {
-            if item.isLeaf, let url = item.url {
-                let title = item.title.htmlEscaped
-                let href = url.htmlEscaped
-                // TAGS 属性（v0.8.6）：书签标签随导出往返——不写的话
-                // 导出→导入一轮 tags 全丢。
-                let tagsAttr = item.tags.map { $0.filter { !$0.isEmpty } }
-                    .flatMap { $0.isEmpty ? nil : $0.joined(separator: ",").htmlEscaped }
-                    .map { " TAGS=\"\($0)\"" } ?? ""
-                html += "\(ind)    <DT><A HREF=\"\(href)\"\(tagsAttr)>\(title)</A>\n"
-            } else {
-                html += "\(ind)    <DT><H3>\(item.title.htmlEscaped)</H3>\n"
-                html += generateBookmarksHTML(item.children, indent: indent + 1)
+        let result = BookmarkPortableService.export(to: url, format: type, overwrite: false)
+        switch result {
+        case .success(let receipt):
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: receipt.path)])
+        case .failure(let failure):
+            if failure == .fileExists {
+                let overwrite = BookmarkPortableService.export(to: url, format: type, overwrite: true)
+                if case .success(let receipt) = overwrite {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: receipt.path)])
+                }
             }
         }
-        html += "\(ind)</DL><p>\n"
-        return html
     }
-
 }
 
 private extension String {

@@ -668,6 +668,39 @@ final class DPPAdapterStore: ObservableObject {
         return base.appendingPathComponent(FilePathing.sanitizeFileName(adapter.name) + ".json")
     }
 
+    // MARK: - Signed export (v0.9.53 F-24)
+
+    /// 导出标准 Ed25519 签名信封（与 `DPPAdapterSigningCore.verify` / 远程安装同口径）。
+    /// 内容仍是 `exportedCopy()`（无本地溯源/遥测），仅外层加签名信封。返回路径与签名指纹。
+    @discardableResult
+    func exportSignedPackage(named name: String, to destination: URL? = nil,
+                             privateKeyBase64: String) throws -> (url: URL, fingerprint: String) {
+        guard let adapter = adapters.first(where: { $0.name == name }) else {
+            throw ImportError.notFound(name)
+        }
+        let signed = try Self.signedExportData(for: adapter, privateKeyBase64: privateKeyBase64)
+        let target = destination ?? Self.defaultExportURL(for: adapter)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try signed.data.write(to: target, options: .atomic)
+        return (target, signed.fingerprint)
+    }
+
+    static func signedExportData(for adapter: DPPAdapter,
+                                 privateKeyBase64: String) throws -> (data: Data, fingerprint: String) {
+        let plain = try exportData(for: adapter)
+        guard let object = try? JSONSerialization.jsonObject(with: plain) as? [String: Any],
+              let canonical = DPPAdapterSigningCore.canonicalJSON(object),
+              let signed = DPPAdapterSigningCore.signPayload(canonical, privateKeyBase64: privateKeyBase64) else {
+            throw ImportError.invalid("could not sign adapter package")
+        }
+        guard let envelope = DPPAdapterSigningCore.signedEnvelope(payloadObject: object,
+                                                                   privateKeyBase64: privateKeyBase64) else {
+            throw ImportError.invalid("could not sign adapter package")
+        }
+        return (envelope, signed.fingerprint)
+    }
+
     enum ImportError: LocalizedError {
         case invalid(String)
         case notFound(String)

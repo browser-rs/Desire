@@ -172,12 +172,15 @@ struct AgentMemoryView: View {
                         Label("Forget This Site…", systemImage: "globe.badge.chevron.backward")
                     }
                     .help(String(localized: "Forget This Site…"))
-                    Button {
-                        exportKnowledgeBase()
+                    // v0.9.53 A-24：Export Menu（Markdown 知识库 / JSON 备份）。
+                    Menu {
+                        Button(String(localized: "Export Markdown…")) { exportKnowledgeBase() }
+                        Button(String(localized: "Export JSON Backup…")) { exportJSONBackup() }
                     } label: {
                         Label("Export…", systemImage: "square.and.arrow.up")
                     }
-                    .help("导出记忆知识库 Markdown（到“下载”文件夹）")
+                    .help(String(localized: "Export memory as Markdown or a JSON backup (to Downloads)"))
+                    .accessibilityIdentifier("memory.export.open")
                     Button {
                         guard !isRunningCheckup else { return }
                         isRunningCheckup = true
@@ -194,7 +197,7 @@ struct AgentMemoryView: View {
                     } label: {
                         Label("Import…", systemImage: "square.and.arrow.down")
                     }
-                    .help("从 Markdown 导入记忆（知识库导出格式）")
+                    .help(String(localized: "Import memory from Markdown or a JSON backup"))
                     .accessibilityIdentifier("memory.import.open")
                     Button(role: .destructive) {
                         showClearConfirmation = true
@@ -223,6 +226,21 @@ struct AgentMemoryView: View {
             withAnimation { exportedURL = url }
         } catch {
             Log.agent.error("memory KB export failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// v0.9.53 A-24：导出 `desire-memory/1` JSON 备份（画像 + 事实白名单 + checksum）。
+    private func exportJSONBackup() {
+        let json = memory.exportJSON()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        let url = StorageRoot.requiredDownloadsDirectory
+            .appendingPathComponent("Desire-记忆备份-\(formatter.string(from: Date())).json")
+        do {
+            try json.write(to: url, atomically: true, encoding: .utf8)
+            withAnimation { exportedURL = url }
+        } catch {
+            Log.agent.error("memory JSON export failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 

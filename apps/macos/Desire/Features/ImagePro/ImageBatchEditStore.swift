@@ -112,7 +112,9 @@ final class ImageBatchEditStore: ObservableObject {
                longEdge: Int?, recursive: Bool,
                presetName: String?, inlineAdjust: ImageAdjustParams? = nil,
                cutout: Bool = false,
-               conversationID: UUID?, traceID: UUID? = nil) -> Result<UUID, CommandLaunchError> {
+               conversationID: UUID?, traceID: UUID? = nil,
+               inlineAdjustJSON: String? = nil,
+               inlineFilterRaw: String? = nil) -> Result<UUID, CommandLaunchError> {
         let fmt = format.lowercased()
         if let error = ImageBatchEditCore.validationError(folder: folder, format: fmt) {
             return .failure(CommandLaunchError(error))
@@ -122,7 +124,7 @@ final class ImageBatchEditStore: ObservableObject {
             return .failure(CommandLaunchError(
                 String(localized: "Batch cutout writes transparent PNG — set format to png")))
         }
-        // 参数优先级：内联 adjust（AI 看样张定参）> 保存的 preset。
+        // 参数优先级：内联 adjust（AI 看样张定参）> 批量预设内联 JSON（v0.9.53 I-24）> 保存的 preset。
         let editorPreset = presetName.flatMap { ImageAdjustPresetStore.shared.preset(named: $0) }
         let legacyPreset = presetName.flatMap { name -> ImageAdjustParams? in
             ImageEditPresetStore.shared.presets
@@ -130,12 +132,27 @@ final class ImageBatchEditStore: ObservableObject {
                 .params
         }
         let params = inlineAdjust ?? editorPreset?.params ?? legacyPreset
-        let filterRaw = inlineAdjust == nil ? editorPreset?.filterRaw : nil
+        let resolvedAdjustJSON: String?
+        if let inlineAdjust {
+            resolvedAdjustJSON = Self.encodeAdjust(inlineAdjust)
+        } else if let inlineAdjustJSON, !inlineAdjustJSON.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            resolvedAdjustJSON = inlineAdjustJSON
+        } else {
+            resolvedAdjustJSON = Self.encodeAdjust(params)
+        }
+        let resolvedFilterRaw: String?
+        if inlineAdjust != nil {
+            resolvedFilterRaw = nil
+        } else if let inlineFilterRaw, !inlineFilterRaw.isEmpty {
+            resolvedFilterRaw = inlineFilterRaw
+        } else {
+            resolvedFilterRaw = editorPreset?.filterRaw
+        }
         let operation = ImageBatchEditManifestCore.Operation(
             format: fmt, quality: quality, longEdge: longEdge,
             presetName: presetName?.isEmpty == false ? presetName : nil,
-            filterRaw: filterRaw, cutout: cutout,
-            adjustJSON: Self.encodeAdjust(params))
+            filterRaw: resolvedFilterRaw, cutout: cutout,
+            adjustJSON: resolvedAdjustJSON)
         let jobID = JobStore.shared.start(
             title: String(localized: "Batch edit \(folder.lastPathComponent)"),
             kind: .office,

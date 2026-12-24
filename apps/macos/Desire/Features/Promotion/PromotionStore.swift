@@ -1028,6 +1028,40 @@ final class PromotionStore: ObservableObject {
         return posts[idx]
     }
 
+    /// 批量应用指标导入条目（v0.9.53 P-25）：与 `recordImportedMetrics` 同构的
+    /// 分类结果一次写入所有受影响帖（单次 `persistPosts()`）。任何条目 post 不存在 → 零写。
+    @discardableResult
+    func applyImportedMetrics(entries: [PromotionMetricsImportPlanCore.Entry],
+                              now: Date = Date()) -> Result<PromotionMetricsImportPlanCore.ApplyOutcome,
+                                                              PromotionMetricsImportPlanCore.Failure> {
+        let current = posts
+        let outcome = PromotionMetricsImportPlanCore.apply(entries: entries, posts: current, now: now)
+        // 任何 applicable 条目指向已删除帖子 → 视为 stale（调用方已校验；双保险）
+        for entry in entries where entry.action.isApplicable {
+            guard let postID = entry.postID else { continue }
+            if !current.contains(where: { $0.id == postID }) { return .failure(.stalePlan) }
+        }
+        guard !outcome.affected.isEmpty else { return .success(outcome) }
+        posts = outcome.posts
+        persistPosts()
+        return .success(outcome)
+    }
+
+    /// 撤销一次指标导入（v0.9.53 P-25）：恢复受影响帖的 metrics/metricHistory 原值。
+    @discardableResult
+    func undoImportedMetrics(_ record: PromotionMetricsImportPlanCore.UndoRecord,
+                             now: Date = Date()) -> Result<Int, PromotionMetricsImportPlanCore.Failure> {
+        switch PromotionMetricsImportPlanCore.undo(record, posts: posts, now: now) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let result):
+            guard result.restored > 0 else { return .success(0) }
+            posts = result.posts
+            persistPosts()
+            return .success(result.restored)
+        }
+    }
+
     // MARK: - Sync upserts（v0.9.0 同步域）
 
     /// 同步 apply 的 upsert 入口（LWW 合并由 SyncPromotion 决定）。

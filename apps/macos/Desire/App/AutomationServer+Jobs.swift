@@ -954,8 +954,12 @@ extension AutomationServer {
         }
         let unmatched = matches.filter { $0.1 == nil }.count
         let matched = matches.count - unmatched
+        // v0.9.53 P-25：预览附旧→新 diff/动作（保留旧字段）。
+        let built = PromotionMetricsImportPlanCore.buildEntries(parsed: parsed, posts: PromotionStore.shared.posts)
+        let byRow = Dictionary(built.entries.map { ($0.rowIndex, $0) }, uniquingKeysWith: { first, _ in first })
         var preview: [[String: Any]] = []
-        for (row, post) in matches.prefix(200) {
+        for (rowIndex, pair) in matches.enumerated().prefix(200) {
+            let (row, post) = pair
             var item: [String: Any] = ["provenance": metricProvenanceJSON(row.provenance)]
             if let url = row.url { item["url"] = url }
             if let title = row.title { item["title"] = title }
@@ -964,30 +968,58 @@ extension AutomationServer {
             if let comments = row.comments { item["comments"] = comments }
             if let date = row.date { item["date"] = date.timeIntervalSince1970 }
             if let post { item["matchedPostID"] = post.id.uuidString; item["matchedTitle"] = post.title }
+            if let entry = byRow[rowIndex] {
+                item["action"] = entry.action.rawValue
+                item["before"] = snapshotForBridge(entry.before)
+                item["after"] = snapshotForBridge(entry.after)
+                item["notes"] = entry.notes
+            }
             preview.append(item)
         }
         if !apply {
-            return ["ok": true, "applied": false, "rows": parsed.rows.count,
-                    "matched": matched, "unmatched": unmatched,
-                    "skipped": parsed.skippedRows, "errors": parsed.errors,
-                    "delimiter": parsed.delimiter, "preview": preview]
-        }
-        var imported = 0
-        var failed = 0
-        for (row, post) in matches {
-            guard let post else { continue }
-            if PromotionStore.shared.recordImportedMetrics(
-                postID: post.id, views: row.views, likes: row.likes, comments: row.comments,
-                at: row.date ?? Date(), provenance: row.provenance) == nil {
-                failed += 1
-            } else {
-                imported += 1
+            var out: [String: Any] = ["ok": true, "applied": false, "rows": parsed.rows.count,
+                                      "matched": matched, "unmatched": unmatched,
+                                      "skipped": parsed.skippedRows, "errors": parsed.errors,
+                                      "delimiter": parsed.delimiter, "preview": preview]
+            if case .success(let plan) = PromotionMetricsImportService.shared.preview(text: text) {
+                out["planID"] = plan.planID.uuidString
+                out["planHash"] = plan.planHash
+                out["expiresAt"] = plan.expiresAt.timeIntervalSince1970
+                out["counts"] = ["replace": plan.counts.replace, "append": plan.counts.append,
+                                 "unchanged": plan.counts.unchanged, "invalid": plan.counts.invalid]
             }
+            return out
         }
-        return ["ok": true, "applied": true, "rows": parsed.rows.count,
-                "imported": imported, "matched": matched, "unmatched": unmatched,
-                "skipped": parsed.skippedRows + unmatched + failed,
-                "failed": failed, "errors": parsed.errors, "delimiter": parsed.delimiter]
+        switch PromotionMetricsImportService.shared.applyLegacy(text: text) {
+        case .failure(let failure):
+            return ["ok": true, "applied": true, "rows": parsed.rows.count,
+                    "imported": 0, "matched": matched, "unmatched": unmatched,
+                    "skipped": parsed.skippedRows + unmatched, "failed": 0,
+                    "errors": parsed.errors, "delimiter": parsed.delimiter,
+                    "undoAvailable": false, "code": failure.code]
+        case .success(let receipt):
+            return ["ok": true, "applied": true, "rows": parsed.rows.count,
+                    "imported": receipt.imported, "matched": matched, "unmatched": unmatched,
+                    "skipped": parsed.skippedRows + unmatched,
+                    "failed": receipt.failed, "errors": parsed.errors,
+                    "delimiter": parsed.delimiter,
+                    "replaced": receipt.replaced, "appended": receipt.appended,
+                    "unchanged": receipt.unchanged, "undoAvailable": receipt.undoAvailable]
+        }
+    }
+
+    private static func snapshotForBridge(_ snapshot: PromotionMetricsImportPlanCore.Snapshot?) -> Any {
+        guard let snapshot else { return NSNull() }
+        var out: [String: Any] = [:]
+        if let v = snapshot.views { out["views"] = v }
+        if let v = snapshot.likes { out["likes"] = v }
+        if let v = snapshot.comments { out["comments"] = v }
+        if let v = snapshot.sourceKind { out["sourceKind"] = v }
+        if let v = snapshot.sourceLabel { out["sourceLabel"] = v }
+        if let v = snapshot.windowStart { out["windowStart"] = v.timeIntervalSince1970 }
+        if let v = snapshot.windowEnd { out["windowEnd"] = v.timeIntervalSince1970 }
+        if let v = snapshot.at { out["at"] = v.timeIntervalSince1970 }
+        return out
     }
 
     static func promotionMetricsCoverage(_ query: [String: String]) -> [String: Any] {

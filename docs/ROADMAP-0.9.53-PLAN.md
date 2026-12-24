@@ -1002,9 +1002,25 @@ Import Metrics Sheet（720×600）
 
 ---
 
-## 14. 实施记录（待实施后回填）
+## 14. 实施记录（2026-12-25，feat/v0.9.53，实施阶段）
 
-- 待实施。完成后在此记录：分支、提交序列、八项落地摘要、偏差/边界、验证数字（harness / 新定向 E2E / 静态检查 / Debug 构建）、未做/顺延项。
+- **分支/基线**：自 `main` `49276f39` 切 `feat/v0.9.53`；规划提交 `1afec3f0`（未推送）；实施全部在 `feat/v0.9.53` 工作区，分项提交（见 `git log feat/v0.9.53`），未推送/未合 main/未发版。
+- **批 1（八 Core，独立提交）**：`BookmarkPortableCore.swift`、`MemoryPortableCore.swift`（+ `MemoryImportPlanCore.Failure` 三新码）、`DPPAdapterSigningCore` 本地签名扩展、`TaskPortableCore.swift`、`VideoExportQueueCore.swift`、`ImageBatchEditPresetCore.swift`、`XLSXPrintSetupCore.swift`、`PromotionMetricsImportPlanCore.swift`；全部加入 `tests/run.sh` SOURCES；`tests/main.swift` 新增 `testV0953Core()` 覆盖八项真值表。
+- **批 2/3（接线 + UI + 桥 + 本地化）**：B-26 `BookmarkPortableService`/`BookmarkPortableImportSheet`/`BookmarkPanel` 菜单/`BookmarkStore` 导出改走服务 + `mergeImportedTree`/`mergeImported` 保留 tags + `replaceForPortableApply` + `BookmarkHTMLParser.flatEntries`/`ADD_DATE` + `BookmarkImportService` 保真；A-24 `AgentMemoryStore.exportJSON` 产 `desire-memory/1`（空档案也产合法 pack）与 `importFacts` 双形态、`MemoryImportPreviewService` JSON/自动判型/profile 摘要、`MemoryImportPreviewSheet` `.json`/粘贴 JSON/格式 chip、`AgentMemoryView` Export 菜单 JSON Backup、桥 preview/export inline；F-24 `AppSecrets.dppSigningKey`、`AppSecretsVault` ensure/rotate/publicInfo + 自动信任、`DPPAdapterStore.exportSignedPackage`、`DPPSettingsSection` 签名导出菜单、`DPPPublisherTrustSheet` My Signing Key、桥 signing-key + export signed；W-25 `AgentScheduler` v2 导出/`importPortable`/`importJSON` 兼容、`AutomationPackService` 恢复 deeplink trigger + reload、`AgentTasksView` 提示、桥 import 响应扩展；V-25 `VideoExportQueue` 持久化/加载中断/requeue/clearFinished/cancel 保留 payload/`VideoExportQueueSheet`/`MultiTrackEditorView` Queue 入口/`JobDetailView`+`JobControl` videopro 分支/桥 exportqueue 新 op + 无编辑器可用；I-24 `ImageBatchEditPresetStore`/Batch Edit Sheet 预设菜单/`ImageBatchEditStore.start` 内联 JSON/`ImagePresetPackV2Core`+`Service` batch 段/桥 3 端点；O-26 `XLSXPrintSetupCore`/`SpreadsheetReader.printSetup`/`SpreadsheetViewerView` 打印按设置/桥只读端点；P-25 `PromotionStore.applyImportedMetrics`/`undoImportedMetrics`、`PromotionMetricsImportService`、Sheet 重写、桥 preview/apply/undo/undo-status + `/promotion/metrics/import` 兼容扩展；新桥端点集中在 `App/AutomationServer+V0953.swift`（`v0953EndpointCatalog` 进 `GET /` 目录），三语键通过 `Localizable.xcstrings`，AX 按规划命名。
+- **验证数字**：
+  - 全量 harness：**10896 项，失败 0 项**（含 `testV0953Core` 八节）；`tests/run.sh` 末尾静态门全过（本地化 11600 键 / 格式 1453 键 0 问题、What's New 58 最新 0.9.52、工具 351 不变、conventions 2153 零违规、Sheet 200/200、targeted 440 面、routes 清单通过、capture-actions/video-pro-actions PASS）。
+  - 新定向 E2E（`tests/v0953-e2e.py`，封闭 hermetic 实例 + 桥，无前台/无联网）：**135/135** — bookmark-portable 20/20、memory-json-backup 20/20、dpp-signed-export 15/15、task-portable 19/19、video-export-queue 16/16（自重启同 dataDir）、image-batch-presets 14/14、xlsx-print-setup 11/11、promotion-metrics-diff-undo 20/20。
+  - Debug 构建：`xcodebuild … -configuration Debug build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO` → **BUILD SUCCEEDED**（arm64，exit=0）；改动文件零新增警告（仅存量 3 条 warning 在未改文件）。git diff 含 `Localizable.xcstrings` +2250 行。
+  - 桥 / 文档：`docs/BRIDGE.md` 新增「v0.9.53 新端点与字段（2026-12-25）」；`docs/AGENT-HISTORY.md` 新增 v0.9.53 实施沉淀；`CHANGELOG.md` `[Unreleased] › Added` 八条（`scripts/changelog.py verify` 通过）；`docs/ROADMAP-BACKLOG.md` §2.18 已登记。
+- **偏差/边界**：
+  1. 新 UI（BookmarkPortableImportSheet、VideoExportQueueSheet、MemoryImportPreviewSheet 新增区、DPP My Signing Key、Batch preset 菜单、PromotionMetricsImportSheet、AgentMemoryView Export 菜单、AgentTasksView 提示）未逐一面做 AX 自动化/离屏快照；已用 `DesireSheetScaffold`、编译通过并由桥/核心 E2E 覆盖业务流（与计划中「可复用 fixture 就拍」的软要求相比有短缺，记为后续打磨）。
+  2. `xlsx-print-setup` 只读桥断言 + harness 真值（`makeTable`/`printHTML` 多区域/标题列/转义/截断）；Viewer 打印路径按 setup 生效已编译但未在 E2E 里真实弹打印对话框（无前台/需要打印对话）。
+  3. `image-batch-presets` 未跑真实图片批量导出流程（桥 + v2 包往返 + harness 已覆盖操作/计划/应用/撤销）；`ImageBatchEditSheet` 预设套用逻辑只经编译与核心覆盖。
+  4. W-25 同名任务按规划 skip（不做 replace 策略）；V-25 `requeue` 目标已存在时不覆盖，由 `VideoExportAttempt` 报 `output-conflict`；`failed` 重启后只 `retry` 不 `requeue`（按规划）。
+  5. A-24 空档案导出为合法的 `desire-memory/1`（`count=0`、空 facts，导入按 `empty-facts` 拒绝）；`desire-memory/1` 可解码但 checksum 不符按 `invalid-pack` 拒绝；仅当 pack 结构本身解码失败而 `facts` 数组仍可读时降级为 legacy-object 并记 `checksum-not-verified` warning（手工删字段容错）。
+  6. `DiskStore` 新增 `saveRawDataWithBackup`/`loadRawData`/`loadRawDataBackup`（通用能力，用于 V-25 队列与 P-25 undo 的原始字节 + `.bak`），未改既有 `saveWithBackup` 语义。
+- **未做/顺延**：`run-190`、`agent-eval`、perf、What's New 0.9.53 与双架构 Release 闸门/发布等用户明确说「发」后执行；规划稿 §15 待发版回填。
+- **提交**：见 `feat/v0.9.53` 分支 `git log`（分项提交：Core / 各功能接线与测试 / 文档）；未推送。
 
 ---
 

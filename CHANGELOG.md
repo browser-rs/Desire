@@ -1,3 +1,16 @@
+## [Unreleased]
+### Added
+
+- **书签可移植导出/导入保真与合并标签保留（B-26）**：书签导出新增可移植 JSON（schema `desire-bookmarks/1`，含标题/链接/文件夹/标签/添加时间与 checksum）、CSV（5 列）与带 `TAGS`/`ADD_DATE` 的 Netscape HTML；导入前自动识别格式并只读预览 new/duplicate/conflict/invalid（含差异说明），冲突逐行 Skip/Merge（Merge 并集标签、更新非空标题并保留既有 id 与文件夹），确认后用 planID/planHash 校验应用并支持一步撤销；修复合并导入丢标签/添加时间的问题；`BookmarkPanel` 导入菜单新增「Portable…」与预览 Sheet，桥新增 `POST /bookmarks/export|import/preview|import/apply|import/undo`。
+- **记忆 JSON 备份导出/导入统一（A-24，P0 旗舰）**：记忆导出统一为 `desire-memory/1` JSON 备份（profile + facts + checksum，兼容旧导出对象与裸数组形态），AgentMemoryView 导出菜单新增「Export JSON Backup…」；`MemoryImportPreviewService` 自动识别 JSON 备份（文件或粘贴文本）并纳入既有预览/计划/apply/undo 流程，兼容 Markdown 导入；桥 `GET /memory/export` 新增 `format/schema` 与 `inline=1`，`POST /memory/import/preview` 接受 `json` 并返回 `sourceFormat/profile`。
+- **DPP 适配器本地 Ed25519 签名导出包（F-24）**：新增本机 DPP 签名密钥（Optional Keychain 槽 `dppSigningKey`，自动信任为 `This Mac`，可轮换，私钥永不外泄）；适配器导出新增「Export Signed Package…」生成带 Ed25519 签名的 envelope（payload/signature/publicKey/keyFingerprint）；信任 Sheet 顶部新增 My Signing Key 卡片（指纹/公钥/创建/轮换/复制）；桥新增 `GET/POST /dpp/signing-key`、`/dpp/adapters/export` 支持 `signed:true`。
+- **定时任务配置 JSON 往返补全与迁移包触发恢复（W-25）**：任务导出/导入升级为 schema `desire-tasks/2`（兼容旧 `desire-tasks/1` 与 `{"tasks":[…]}`）：全字段往返、上下文包按名映射、trigger 仅 deeplink 导出（其余标记 redacted）、v1 行强制启用；导入批量校验（非法周期/内置名/改名引用与 DAG 环整批拒绝零写，缺引用/未知模板记录 warnings），恢复 deeplink trigger 并重载触发中心；`AutomationPackService` 应用迁移包时恢复 trigger；桥 `POST /agent/tasks/import` 响应扩展 `details/warnings`。
+- **VideoPro 导出队列持久化与队列管理（V-25）**：导出队列持久化（schema `desire-video-export-queue/1`，≤20 条、payload 1.5MB、`.bak` + 损坏回退）；重启后未完成条目标记 `interrupted` 且不自动执行，取消/中断条目可 Requeue（保留 payload），可 Clear Finished；Jobs 对 `videopro` 来源条目支持 Cancel 与队列详情；编辑器导出区新增 Queue 按钮与队列 Sheet；桥 `exportqueue` 新增 `requeue`/`clear-finished`，`list` 带 `loadWarning`。
+- **ImagePro 批量修图预设与预设包 v2 `batch` 段（I-24）**：新增命名批量修图预设（≤50 条，持久化），Batch Edit Sheet 新增预设菜单（套用/保存当前/删除）；统一预设包 v2 新增 Optional `batch` 段（`Counts.batch`，上限 50、总上限 430；旧包不含 batch 时 hash 不变），导出/预览/应用/撤销纳入 batch；桥新增 `GET /image/batch-edit/presets`、`POST .../presets/save|delete`。
+- **XLSX 打印区域/页面设置解析与表格打印保真（O-26）**：新增 `XLSXPrintSetupCore` 解析 `_xlnm.Print_Area`/`_xlnm.Print_Titles`（引号/多区域/标题行/标题列）、`pageMargins`、`pageSetup`（方向/纸张/缩放/fitTo）与 `printOptions`；表格打印按设置生效（横向/纸张/边距/网格线/标题行列重复/列字母与物理行号表头/多区域分页），越界区域截断并提示；桥新增只读 `GET /documents/xlsx/print-setup`。
+- **运营指标导入旧→新 diff 预览与一步撤销（P-25）**：指标导入预览按 `unchanged/replace/append/invalid` 分类并展示每帖旧值→新值；确认走计划校验（planID/planHash/TTL/store 指纹）应用，并落盘一层 undo（指标被改动时 `undo-conflict` 零写）；`PromotionMetricsImportSheet` 展示对比列/Action 徽标/Undo；桥新增 `POST /promotion/metrics/import/preview|apply|undo`、`GET .../undo-status`，旧导入字段保持兼容并扩展。
+
+
 ## [v0.9.52] - 2026-12-24
 ### Added
 

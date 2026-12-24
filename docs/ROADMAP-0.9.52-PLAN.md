@@ -1,7 +1,7 @@
 # v0.9.52 规划稿（2026-12-24）—— 收得住 · 迁得全 · 改得稳
 
-> **状态**：规划中（待用户过目；本提交只含规划与索引文档，不动代码/测试/本地化）。分支待建（建议 `feat/v0.9.52`）。
-> **基线**：v0.9.51 已发版（2026-12-24，tag `v0.9.51` → `2222a668` / 构建 692 / 闸门回执 `ba202eb5`）；当前 `main` = `9a26345b`（发版回填 `306bfe70` 之后 2 个未发版修复：FULL ACCESS 徽章 `2d74ab7d`、Agent 窗口默认不透明 titlebar `9a26345b`），工作区 clean，`origin/main` 同步。本稿按 `9a26345b` 逐项 grep/读码复核并给出 `file:line`。
+> **状态**：**已发版（2026-12-24，tag `v0.9.52` → `3ee9f252` / 构建 693 / 闸门回执 `c246d118`）**。分支 `release/v0.9.52` 已冻结并合回 `main` 推送；八项实现与验证见 §14、发版记录见 §15（harness 10821/0、新定向 E2E 138/138、稳定自签双架构 Release 各 10 条警告非阻塞、冒烟 48/48、本地化 11475 键）。规划提交见 `main` `87a6d870`。
+> **基线**：v0.9.51 已发版（2026-12-24，tag `v0.9.51` → `2222a668` / 构建 692 / 闸门回执 `ba202eb5`）；规划时 `main` = `9a26345b`（发版回填 `306bfe70` 之后 2 个未发版修复：FULL ACCESS 徽章 `2d74ab7d`、Agent 窗口默认不透明 titlebar `9a26345b`），工作区 clean，`origin/main` 同步。本稿按 `9a26345b` 逐项 grep/读码复核并给出 `file:line`。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.16 候补池与各版「后续路线」、[ROADMAP-0.9.51-PLAN.md](ROADMAP-0.9.51-PLAN.md) §12.2 候补池、§3 各主题方向、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助，不是事实结论或范围约束；本版新增候选登记 `docs/ROADMAP-BACKLOG.md` §2.17。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.52`；planning 提交只在文档/索引，不预占实现。
 > **主题**：八主题各 1 项（① **B-25** 阅读列表迁移/导入导出与安全清空 / ② **A-23** 技能开关与停用门禁（**P0 旗舰**）/ ③ **F-23** DPP Studio 草稿库管理与草稿对比 / ④ **W-24** 定时任务原地编辑与无损更新 / ⑤ **V-24** VideoPro 未命名草稿按会话隔离与草稿恢复清单 / ⑥ **I-23** 图像批量修图逐图参数覆盖与取消后恢复 / ⑦ **O-25** XLSX 删除工作表引用安全改写为 `#REF!` / ⑧ **P-24** 运营账号健康检查结果持久化与批量检查）。贯穿 ⑨ 可靠性/质量与 ⑩ 可发现性随所有条目交付；⑪ DPP 盘点由 F-23 承担（不改协议/签名/优先级）；⑫ Website 本版无改版（发版日只做同步清单）；⑬ desire-tools 本版无 Rust 改动。
@@ -1235,3 +1235,12 @@ Check All 运行中： [Check All] → [⏳ 2/5 · Cancel]
   - Debug 构建：`xcodebuild … -configuration Debug build`（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`、`CODE_SIGNING_ALLOWED=NO`、`COMPILER_INDEX_STORE_ENABLE=NO`）**BUILD SUCCEEDED**（0 error；本轮共修 11 处编译错误：`Type 'ShapeStyle' has no member 'accentColor'` ×2、`Result<_, String>` 非法 ×4、缺 `UniformTypeIdentifiers` import ×1、`VideoDraftLibrary.refresh` 默认参数 main-actor 隔离 ×1、`AgentSkillCard` 参数顺序 ×2、`ReadingListPortableCore.Failure.message` 缺失 ×1）。
   - CHANGELOG `[Unreleased]` 八条 Added 已用 `scripts/changelog.py add` 写入并 `verify` 通过；`docs/BRIDGE.md` 已追加 v0.9.52 端点段；`tests/targeted.json` 登记 8 个新 area（432 面）；未触碰 `/Applications/Desire.app`，测试实例经 `tools/launch-hermetic.sh --fresh` 起、跑完 `/app/quit` 并清理 dataDir。
 - **未做/顺延项**：本版无新增 Agent 工具名、无新同步域、无 Rust/Website 改动；B-25 离线副本打包迁移/导入进度条、A-23 停用偏好进备份同步、F-23 草稿历史版本/导入导出、V-24 草稿重命名与自动清理旧孤儿、I-23 批量多格式导出队列、O-25 3D 区间部分改写语义、P-24 滑窗定时自动检查均留在候补池。发版需用户明确说「发」后按 AGENTS 发布流程执行（含 Release 闸门与 190/agent-eval 按改动面核定）。
+
+---
+
+## 15. 发版记录（2026-12-24）
+
+- 用户说「发」。`feat/v0.9.52` 快进合入 `main`（`d926f14c` → What's New/本地化 `e7059c30`）；`scripts/release-gates.sh 0.9.52` 回执提交 **`c246d118`**（`releaseBuild=passed` 增量 Release 构建通过、警告 10 条非阻塞；`smoke=passed` 48/48；`190/agentEval/perf/harness` 按闸门口径 skipped，harness 由 release.sh 复跑）。
+- `scripts/release.sh 0.9.52` 创建并推送 `release/v0.9.52`，冻结提交 **`3ee9f2527a141eae84bc7a7733a39477c42de3e9`**（版本 0.9.52 / 构建 693）；脚本内 harness **10821/0**、本地化 **11475** 键、What's New **58** 条最新 0.9.52、Rust fmt/clippy/test 全过；website zh/en `softwareVersion`、`llms.txt`、`sitemap.xml` 版本同步断言通过。
+- 稳定自签 `Desire Local Signing`（`~/.config/desire-signing/env.sh`，未启用已吊销 Apple 证书）双架构 Release 成功（各 10 条非阻塞警告）：arm64 **86,425,585 B** `fff30015064cba96e170e4eccd5f59eda41e4df49876ac07511523dc2bb10222`；x86_64 **90,923,922 B** `b6faeaeb8f0e3dd90cbb0e7ffbcf26a0181e9cd85fcabfef1ce537ed0c6501f7`；`SHASUMS256.txt` 195 B `3b4eec1dd32b5d2c96ae33637faceac2539a8d3bc1f9c211516222da0aa6b139`；`rollout.json` 35 B `f60fbd4f7617ad8844f82a538ebacde4f180e143c235afcb44838eabce0e7acd`。无 Rosetta 跳过 x86_64 sidecar/CLI 执行握手，架构与签名已校验；上传回验 arm64/x86_64/SHASUMS 三方 digest 一致、解包版本 0.9.52 / 架构正确。
+- tag `v0.9.52` → `3ee9f2527a141eae84bc7a7733a39477c42de3e9`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.52 ；`release/v0.9.52` 已合回 `main` 并推送（tag 与 release 分支均指向 `3ee9f252`）。发布过程未触碰 `/Applications/Desire.app`；未跑 190 全量/agent-eval/perf（本版改动为八项独立功能面的新 Core/UI/桥，未改浏览器/Agent 回合循环/启动路径；新定向 E2E 138/138 与 harness 10821/0 已覆盖当版改动面，按 §4.2 记 skipped）。

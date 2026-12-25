@@ -1,6 +1,6 @@
 # v0.9.53 规划稿（2026-12-25）—— 带得全 · 签得真 · 印得准
 
-> **状态**：规划中（自主设计，待用户过目；本提交只含规划与索引文档，不动代码/测试/本地化/构建）。分支待建（建议 `feat/v0.9.53`，自 `main` `49276f39` 切出）。
+> **状态**：**已发版（2026-12-25，tag `v0.9.53` → `5bb2e259` / 构建 694 / 闸门回执 `11056de5`）**。分支 `release/v0.9.53` 已冻结并合回 `main` 推送；八项实现与验证见 §14、发版记录见 §15（harness 10896/0、新定向 E2E 135/135、稳定自签双架构 Release 各 11 条警告非阻塞、冒烟 48/48、本地化 11608 键、What's New 59 条最新 0.9.53）。规划提交见 `main` `1afec3f0`。
 > **基线**：v0.9.52 已发版（2026-12-24，tag `v0.9.52` → `3ee9f252` / 构建 693 / 闸门回执 `c246d118`，文档回填 `49276f39` 已推送）；当前 `main` = `49276f39`，工作区 clean，`origin/main` 同步。本稿按 `49276f39` 逐项 grep/读码复核并给出 `file:line`。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.17 候补池与各版「后续路线」、[ROADMAP-0.9.52-PLAN.md](ROADMAP-0.9.52-PLAN.md) §12.2 候补池、§3 各主题方向、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助，不是事实结论或范围约束；本版新增候选登记 `docs/ROADMAP-BACKLOG.md` §2.18。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.53`；planning 提交只在文档/索引，不预占实现。
@@ -1024,6 +1024,9 @@ Import Metrics Sheet（720×600）
 
 ---
 
-## 15. 发版记录（待发版后回填）
+## 15. 发版记录（2026-12-25）
 
-- 待用户明确说「发」后按 `VERSION-PLANNING` §5 执行并回填：tag、构建号、闸门回执、双架构资产、回验结果；本规划不预填。
+- 用户说「发」。`feat/v0.9.53` 快进合入 `main`（`1afec3f0` → `46c6ff15` 实现与测试 → `75efe0c9` 文档回填 → `3f62fd82` What's New 0.9.53 与三语）；`scripts/release-gates.sh 0.9.53` 回执提交 **`11056de5`**（`releaseBuild=passed` 增量 Release 构建通过、警告 11 条非阻塞；`smoke=passed` 48/48；`harness/190/agentEval/perf` 按闸门口径 skipped，harness 由 release.sh 复跑）。补 What's New 0.9.53（4 条亮点：书签与记忆备份、适配器签名与任务配置、导出队列与批量修图预设、表格打印与指标新旧对比；+8 三语键，本地化 11608 键、What's New 59 条最新 0.9.53）。
+- `scripts/release.sh 0.9.53` 创建并推送 `release/v0.9.53`，冻结提交 **`5bb2e2597cbff514c0e3630e347020654dd89a25`**（版本 0.9.53 / 构建 694）；脚本内 harness **10896/0**、本地化 **11608** 键、What's New **59** 条最新 0.9.53、Rust fmt/clippy/test 全过；website zh/en `softwareVersion`、`llms.txt`、`sitemap.xml` 版本同步断言通过。
+- 稳定自签 `Desire Local Signing`（`~/.config/desire-signing/env.sh`，未启用已吊销 Apple 证书）双架构 Release 成功（各 11 条非阻塞警告）：arm64 **86,949,569 B** `03b818f2791deec205b1602a26c567c8bb64cf297d5ddf1d3aec6459723ac4b7`；x86_64 **91,482,593 B** `e442ea2b85ec8250fb940c4385e11ffab27eb604f90448f95e5a68fe1bea7e38`；`SHASUMS256.txt` 195 B `cf1fd1a275d67f7d2eb56cd1e07fc2d77193584907559bc8085448ad9bfefa99`；`rollout.json` 35 B `4f2cd75827d4c409ffe1e7ea54bff39bce2a1ed09f3170e89f1fb368298017d1`。无 Rosetta 跳过 x86_64 sidecar/CLI 执行握手，架构与签名已校验；上传回验 arm64/x86_64/SHASUMS 三方 digest 一致、解包版本 0.9.53 / 架构正确。
+- tag `v0.9.53` → `5bb2e2597cbff514c0e3630e347020654dd89a25`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.53 ；`release/v0.9.53` 已合回 `main` 并推送（tag 与 release 分支均指向 `5bb2e259`）。发布过程未触碰 `/Applications/Desire.app`；未跑 190 全量/agent-eval/perf（本版改动为八项独立功能面的新 Core/UI/桥，未改浏览器/Agent 回合循环/启动路径；新定向 E2E 135/135 与 harness 10896/0 已覆盖当版改动面，按 §4.2 记 skipped）。
